@@ -10,4 +10,6 @@ import java.util.List;
 public interface CollectionRepo extends JpaRepository<Collection, Long> {
 
     List<Collection> findByUserId(Long userId);
+
+    long countByUserId(Long userId);
 }

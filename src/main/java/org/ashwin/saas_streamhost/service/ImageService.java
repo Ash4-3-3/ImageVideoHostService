@@ -13,6 +13,9 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 @Service
 @RequiredArgsConstructor
 public class ImageService {
@@ -26,6 +29,11 @@ public class ImageService {
     @Transactional(readOnly = true)
     public List<Image> getAllImages(User user) {
         return imageRepo.findByUserId(user.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Image> getAllImagesPaged(User user, Pageable pageable) {
+        return imageRepo.findByUserId(user.getId(), pageable);
     }
 
     @Transactional(readOnly = true)

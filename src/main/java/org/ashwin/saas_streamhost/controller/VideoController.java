@@ -1,9 +1,14 @@
 package org.ashwin.saas_streamhost.controller;
 
 import lombok.RequiredArgsConstructor;
+import org.ashwin.saas_streamhost.dto.PagedResponse;
+import org.ashwin.saas_streamhost.dto.PresignedUrlResponse;
+import org.ashwin.saas_streamhost.dto.VideoResponse;
 import org.ashwin.saas_streamhost.model.User;
+import org.ashwin.saas_streamhost.model.UsageRecord;
 import org.ashwin.saas_streamhost.model.Video;
-import org.ashwin.saas_streamhost.service.VideoService;
+import org.ashwin.saas_streamhost.service.*;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -12,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 
 @RestController
@@ -20,30 +26,41 @@ import java.util.List;
 public class VideoController {
 
     private final VideoService videoService;
+    private final S3StorageService storageService;
+    private final RateLimitService rateLimitService;
+    private final PlanService planService;
+    private final UsageTrackingService usageTrackingService;
 
     @PostMapping("/upload")
-    public ResponseEntity<Video> uploadVideo(
+    public ResponseEntity<VideoResponse> uploadVideo(
             @RequestParam("videoFile") MultipartFile videoFile,
             @RequestParam(value = "title", required = false) String title,
             @RequestParam(value = "description", required = false) String description,
             @AuthenticationPrincipal User user) throws IOException {
+        rateLimitService.checkUploadLimit(user);
+        planService.checkStorageQuota(user, videoFile.getSize());
         Video saved = videoService.uploadVideo(
                 title != null ? title : videoFile.getOriginalFilename(),
                 description,
                 videoFile,
                 user);
-        return new ResponseEntity<>(saved, HttpStatus.CREATED);
+        usageTrackingService.recordEvent(user, UsageRecord.EventType.UPLOAD,
+                UsageRecord.ResourceType.VIDEO, saved.getId(), saved.getSize());
+        return new ResponseEntity<>(VideoResponse.from(saved), HttpStatus.CREATED);
     }
 
     @GetMapping("/all")
-    public ResponseEntity<List<Video>> getAllVideos(@AuthenticationPrincipal User user) {
-        return new ResponseEntity<>(videoService.getAllVideos(user), HttpStatus.OK);
+    public ResponseEntity<PagedResponse<VideoResponse>> getAllVideos(
+            @AuthenticationPrincipal User user,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        var result = videoService.getAllVideosPaged(user, PageRequest.of(page, size));
+        return ResponseEntity.ok(PagedResponse.from(result, VideoResponse::from));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Video> getVideo(@PathVariable Long id) {
-        Video video = videoService.getVideo(id);
-        return new ResponseEntity<>(video, HttpStatus.OK);
+    public ResponseEntity<VideoResponse> getVideo(@PathVariable Long id) {
+        return ResponseEntity.ok(VideoResponse.from(videoService.getVideo(id)));
     }
 
     @GetMapping("/stream/{id}")
@@ -51,6 +68,12 @@ public class VideoController {
         Video video = videoService.getVideo(id);
         byte[] data = videoService.getVideoFile(id);
         String contentType = video.getContentType() != null ? video.getContentType() : "video/mp4";
+
+        if (video.getUser() != null) {
+            usageTrackingService.recordEvent(video.getUser(), UsageRecord.EventType.DOWNLOAD,
+                    UsageRecord.ResourceType.VIDEO, id, video.getSize());
+        }
+
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_TYPE, contentType)
                 .header(HttpHeaders.CACHE_CONTROL, "public, max-age=31536000")
@@ -58,32 +81,40 @@ public class VideoController {
     }
 
     @GetMapping("/search")
-    public ResponseEntity<List<Video>> searchVideos(@RequestParam("q") String keyword) {
-        return new ResponseEntity<>(videoService.searchVideos(keyword), HttpStatus.OK);
+    public ResponseEntity<PagedResponse<VideoResponse>> searchVideos(
+            @RequestParam("q") String keyword,
+            @AuthenticationPrincipal User user,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        var result = videoService.searchVideosPaged(keyword, PageRequest.of(page, size));
+        return ResponseEntity.ok(PagedResponse.from(result, VideoResponse::from));
     }
 
     @GetMapping("/collection/{collectionId}")
-    public ResponseEntity<List<Video>> getVideosByCollection(@PathVariable Long collectionId) {
-        return new ResponseEntity<>(videoService.getVideosByCollection(collectionId), HttpStatus.OK);
+    public ResponseEntity<List<VideoResponse>> getVideosByCollection(@PathVariable Long collectionId) {
+        return ResponseEntity.ok(
+                videoService.getVideosByCollection(collectionId).stream()
+                        .map(VideoResponse::from).toList());
     }
 
     @PutMapping("/{id}/metadata")
-    public ResponseEntity<Video> updateMetadata(
+    public ResponseEntity<VideoResponse> updateMetadata(
             @PathVariable Long id,
             @RequestParam(value = "title", required = false) String title,
             @RequestParam(value = "description", required = false) String description,
             @AuthenticationPrincipal User user) {
         Video updated = videoService.updateVideoMetadata(id, title, description, user);
-        return new ResponseEntity<>(updated, HttpStatus.OK);
+        return ResponseEntity.ok(VideoResponse.from(updated));
     }
 
     @PutMapping("/{id}/file")
-    public ResponseEntity<Video> replaceFile(
+    public ResponseEntity<VideoResponse> replaceFile(
             @PathVariable Long id,
             @RequestParam("videoFile") MultipartFile videoFile,
             @AuthenticationPrincipal User user) throws IOException {
+        planService.checkStorageQuota(user, videoFile.getSize());
         Video updated = videoService.replaceVideoFile(id, videoFile, user);
-        return new ResponseEntity<>(updated, HttpStatus.OK);
+        return ResponseEntity.ok(VideoResponse.from(updated));
     }
 
     @DeleteMapping("/{id}")
@@ -91,6 +122,15 @@ public class VideoController {
             @PathVariable Long id,
             @AuthenticationPrincipal User user) {
         videoService.deleteVideo(id, user);
-        return new ResponseEntity<>("Deleted", HttpStatus.OK);
+        return ResponseEntity.ok("Deleted");
+    }
+
+    @GetMapping("/presigned/{id}")
+    public ResponseEntity<PresignedUrlResponse> getPresignedUrl(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+        Video video = videoService.getVideo(id);
+        String url = storageService.getPresignedUrl(video.getStorageKey(), Duration.ofHours(1));
+        return ResponseEntity.ok(new PresignedUrlResponse(url, 3600));
     }
 }

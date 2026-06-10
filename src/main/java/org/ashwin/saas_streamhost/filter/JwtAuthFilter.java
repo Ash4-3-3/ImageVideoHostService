@@ -33,13 +33,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
 
-        // Skip if already authenticated
         if (SecurityContextHolder.getContext().getAuthentication() != null) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        // Try JWT token first (Authorization: Bearer <token>)
         String authHeader = request.getHeader("Authorization");
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7);
@@ -52,7 +50,6 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             }
         }
 
-        // Try API Key (X-API-Key: <key>)
         if (SecurityContextHolder.getContext().getAuthentication() == null) {
             String apiKeyHeader = request.getHeader("X-API-Key");
             if (apiKeyHeader != null && !apiKeyHeader.isEmpty()) {

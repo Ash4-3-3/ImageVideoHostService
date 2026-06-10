@@ -82,4 +82,20 @@ public class S3StorageService {
             throw new StorageException("Failed to generate pre-signed URL for: " + key, e);
         }
     }
+
+    public void deleteByPrefix(String prefix) {
+        try {
+            ListObjectsV2Request listRequest = ListObjectsV2Request.builder()
+                    .bucket(bucketName)
+                    .prefix(prefix)
+                    .build();
+
+            var response = s3Client.listObjectsV2(listRequest);
+            for (var obj : response.contents()) {
+                delete(obj.key());
+            }
+        } catch (Exception e) {
+            throw new StorageException("Failed to delete objects with prefix: " + prefix, e);
+        }
+    }
 }

@@ -31,5 +31,25 @@ build/
 
 ### VS Code ###
 .vscode/
+
 ### Environment ###
 .env
+*.env
+
+### Logs ###
+*.log
+logs/
+
+### Test artifacts ###
+test_image.*
+real_test.*
+testvid.*
+test_api.ps1
+*.tmp
+
+### OS files ###
+.DS_Store
+Thumbs.db
+
+### Gemini ###
+.gemini/

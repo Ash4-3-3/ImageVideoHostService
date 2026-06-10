@@ -27,13 +27,11 @@ public class SecurityConfig {
             .sessionManagement(session -> session
                     .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                    // Public endpoints — auth
                     .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
-                    // Public endpoints — content delivery (anyone can view/stream)
                     .requestMatchers(HttpMethod.GET, "/api/image/view/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/video/stream/**").permitAll()
-                    // Everything else requires authentication
+                    .requestMatchers(HttpMethod.GET, "/api/plans").permitAll()
                     .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);

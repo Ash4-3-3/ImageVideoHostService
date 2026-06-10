@@ -13,6 +13,9 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 @Service
 @RequiredArgsConstructor
 public class VideoService {
@@ -29,6 +32,11 @@ public class VideoService {
     }
 
     @Transactional(readOnly = true)
+    public Page<Video> getAllVideosPaged(User user, Pageable pageable) {
+        return videoRepo.findByUserId(user.getId(), pageable);
+    }
+
+    @Transactional(readOnly = true)
     public Video getVideo(Long id) {
         return videoRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Video", id));
@@ -42,6 +50,11 @@ public class VideoService {
     @Transactional(readOnly = true)
     public List<Video> searchVideos(String keyword) {
         return videoRepo.findByTitleContainingIgnoreCase(keyword);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Video> searchVideosPaged(String keyword, Pageable pageable) {
+        return videoRepo.findByTitleContainingIgnoreCase(keyword, pageable);
     }
 
     @Transactional

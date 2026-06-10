@@ -76,6 +76,30 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
     }
 
+    @ExceptionHandler(QuotaExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handleQuotaExceeded(QuotaExceededException ex) {
+        ApiErrorResponse error = new ApiErrorResponse(
+                429,
+                "Quota Exceeded",
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
+        return ResponseEntity.status(429).body(error);
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handleRateLimit(RateLimitExceededException ex) {
+        ApiErrorResponse error = new ApiErrorResponse(
+                429,
+                "Rate Limit Exceeded",
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
+        return ResponseEntity.status(429)
+                .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
+                .body(error);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleGeneral(Exception ex) {
         ApiErrorResponse error = new ApiErrorResponse(
