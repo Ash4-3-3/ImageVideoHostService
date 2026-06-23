@@ -49,7 +49,7 @@ public class UsageRecord {
     }
 
     public enum EventType {
-        UPLOAD, DOWNLOAD, DELETE, TRANSFORM
+        UPLOAD, DOWNLOAD, DELETE, TRANSFORM, TRANSCODE
     }
 
     public enum ResourceType {

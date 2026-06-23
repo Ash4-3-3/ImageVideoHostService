@@ -31,6 +31,8 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/image/view/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/video/stream/**").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/video/*/hls").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/video/*/thumbnail").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/plans").permitAll()
                     .anyRequest().authenticated()
             )

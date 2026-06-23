@@ -13,6 +13,9 @@ public record VideoResponse(
         Long size,
         Double duration,
         String collectionName,
+        String transcodeStatus,
+        String hlsPlaylistUrl,
+        String thumbnailUrl,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
@@ -26,6 +29,9 @@ public record VideoResponse(
                 video.getSize(),
                 video.getDuration(),
                 video.getCollection() != null ? video.getCollection().getName() : null,
+                video.getTranscodeStatus() != null ? video.getTranscodeStatus().name() : null,
+                video.getHlsPlaylistUrl(),
+                video.getThumbnailUrl(),
                 video.getCreatedAt(),
                 video.getUpdatedAt()
         );

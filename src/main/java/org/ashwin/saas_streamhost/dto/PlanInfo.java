@@ -25,21 +25,26 @@ public record PlanInfo(
         return new PlanInfo(
                 plan.name(),
                 price,
-                Map.of(
-                        "storage", formatBytes(l.maxStorageBytes()),
-                        "bandwidth", formatBytes(l.maxBandwidthBytesPerMonth()) + "/mo",
-                        "transforms", l.isUnlimitedTransforms() ? "Unlimited" : l.maxTransformsPerMonth() + "/mo",
-                        "maxFileSize", formatBytes(l.maxFileSizeBytes()),
-                        "collections", l.isUnlimitedCollections() ? "Unlimited" : String.valueOf(l.maxCollections()),
-                        "apiKeys", String.valueOf(l.maxApiKeys())
+                Map.ofEntries(
+                        Map.entry("storage", formatBytes(l.maxStorageBytes())),
+                        Map.entry("bandwidth", formatBytes(l.maxBandwidthBytesPerMonth()) + "/mo"),
+                        Map.entry("transforms", l.isUnlimitedTransforms() ? "Unlimited" : l.maxTransformsPerMonth() + "/mo"),
+                        Map.entry("maxFileSize", formatBytes(l.maxFileSizeBytes())),
+                        Map.entry("collections", l.isUnlimitedCollections() ? "Unlimited" : String.valueOf(l.maxCollections())),
+                        Map.entry("apiKeys", String.valueOf(l.maxApiKeys())),
+                        Map.entry("transcodeMinutes", l.isUnlimitedTranscoding() ? "Unlimited" : l.maxTranscodeMinutesPerMonth() + " min/mo"),
+                        Map.entry("maxVideoDuration", (l.maxInputDurationSecs() / 60) + " min"),
+                        Map.entry("autoTranscode", String.valueOf(l.autoTranscodeOnUpload()))
                 ),
                 switch (plan) {
                     case FREE -> List.of("Basic image & video hosting", "Public CDN links",
-                            "2 API keys", "5 collections");
+                            "2 API keys", "5 collections", "10 min transcoding/mo");
                     case PRO -> List.of("Image transformations (resize, crop, WebP)",
-                            "50K transforms/mo", "Presigned URLs", "50 collections", "Priority support");
-                    case BUSINESS -> List.of("Unlimited transforms", "500 GB storage",
-                            "2 TB bandwidth", "50 API keys", "Custom domains (coming soon)");
+                            "50K transforms/mo", "HLS adaptive streaming", "120 min transcoding/mo",
+                            "Auto-transcode on upload", "Presigned URLs", "50 collections");
+                    case BUSINESS -> List.of("Unlimited transforms", "Unlimited transcoding",
+                            "500 GB storage", "2 TB bandwidth", "50 API keys",
+                            "HLS adaptive streaming", "Custom domains (coming soon)");
                 }
         );
     }

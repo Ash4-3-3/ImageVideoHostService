@@ -1,9 +1,8 @@
 package org.ashwin.saas_streamhost.controller;
 
 import lombok.RequiredArgsConstructor;
-import org.ashwin.saas_streamhost.dto.PagedResponse;
-import org.ashwin.saas_streamhost.dto.PresignedUrlResponse;
-import org.ashwin.saas_streamhost.dto.VideoResponse;
+import org.ashwin.saas_streamhost.dto.*;
+import org.ashwin.saas_streamhost.model.TranscodeJob;
 import org.ashwin.saas_streamhost.model.User;
 import org.ashwin.saas_streamhost.model.UsageRecord;
 import org.ashwin.saas_streamhost.model.Video;
@@ -17,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 
@@ -30,6 +30,7 @@ public class VideoController {
     private final RateLimitService rateLimitService;
     private final PlanService planService;
     private final UsageTrackingService usageTrackingService;
+    private final TranscodeService transcodeService;
 
     @PostMapping("/upload")
     public ResponseEntity<VideoResponse> uploadVideo(
@@ -121,7 +122,17 @@ public class VideoController {
     public ResponseEntity<String> deleteVideo(
             @PathVariable Long id,
             @AuthenticationPrincipal User user) {
+        Video video = videoService.getVideo(id);
         videoService.deleteVideo(id, user);
+
+        if (video.getHlsMasterKey() != null) {
+            String hlsPrefix = video.getHlsMasterKey().replace("master.m3u8", "");
+            storageService.deleteByPrefix(hlsPrefix);
+        }
+        if (video.getThumbnailKey() != null) {
+            storageService.delete(video.getThumbnailKey());
+        }
+
         return ResponseEntity.ok("Deleted");
     }
 
@@ -132,5 +143,71 @@ public class VideoController {
         Video video = videoService.getVideo(id);
         String url = storageService.getPresignedUrl(video.getStorageKey(), Duration.ofHours(1));
         return ResponseEntity.ok(new PresignedUrlResponse(url, 3600));
+    }
+
+    @PostMapping("/{id}/transcode")
+    public ResponseEntity<TranscodeJobResponse> submitTranscode(
+            @PathVariable Long id,
+            @RequestBody(required = false) TranscodeRequest request,
+            @AuthenticationPrincipal User user) {
+        if (request == null) {
+            request = new TranscodeRequest();
+        }
+        TranscodeJob job = transcodeService.submitJob(id, user, request);
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(TranscodeJobResponse.from(job, null, null));
+    }
+
+    @GetMapping("/{id}/transcode/status")
+    public ResponseEntity<TranscodeJobResponse> getTranscodeStatus(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+        TranscodeJob job = transcodeService.getLatestJobForVideo(id);
+        Video video = videoService.getVideo(id);
+        return ResponseEntity.ok(TranscodeJobResponse.from(job,
+                video.getHlsPlaylistUrl(), video.getThumbnailUrl()));
+    }
+
+    @GetMapping("/{id}/hls")
+    public ResponseEntity<Void> getHlsPlaylist(@PathVariable Long id) {
+        Video video = videoService.getVideo(id);
+        if (video.getHlsMasterKey() == null) {
+            return ResponseEntity.notFound().build();
+        }
+        String url = storageService.getPresignedUrl(video.getHlsMasterKey(), Duration.ofHours(6));
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .location(URI.create(url))
+                .build();
+    }
+
+    @GetMapping("/{id}/thumbnail")
+    public ResponseEntity<byte[]> getThumbnail(@PathVariable Long id) {
+        Video video = videoService.getVideo(id);
+        if (video.getThumbnailKey() == null) {
+            return ResponseEntity.notFound().build();
+        }
+        byte[] data = storageService.download(video.getThumbnailKey());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_TYPE, "image/jpeg")
+                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=31536000")
+                .body(data);
+    }
+
+    @GetMapping("/jobs")
+    public ResponseEntity<PagedResponse<TranscodeJobResponse>> getUserJobs(
+            @AuthenticationPrincipal User user,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        var result = transcodeService.getUserJobs(user, PageRequest.of(page, size));
+        return ResponseEntity.ok(PagedResponse.from(result,
+                job -> TranscodeJobResponse.from(job, null, null)));
+    }
+
+    @GetMapping("/jobs/{jobId}")
+    public ResponseEntity<TranscodeJobResponse> getJob(
+            @PathVariable Long jobId,
+            @AuthenticationPrincipal User user) {
+        TranscodeJob job = transcodeService.getJob(jobId);
+        return ResponseEntity.ok(TranscodeJobResponse.from(job, null, null));
     }
 }

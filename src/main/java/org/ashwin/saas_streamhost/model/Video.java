@@ -36,6 +36,17 @@ public class Video {
     @Column(name = "storage_key")
     private String storageKey;
 
+    private String hlsMasterKey;
+
+    private String thumbnailKey;
+
+    private String thumbnailUrl;
+
+    private String hlsPlaylistUrl;
+
+    @Enumerated(EnumType.STRING)
+    private TranscodeStatus transcodeStatus;
+
     @ManyToOne
     @JoinColumn(name = "user_id")
     @JsonIgnoreProperties({"images", "videos", "collections", "apiKeys"})
