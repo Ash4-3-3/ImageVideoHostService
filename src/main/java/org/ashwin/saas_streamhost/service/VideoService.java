@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 
 import org.springframework.data.domain.Page;
@@ -22,6 +23,7 @@ public class VideoService {
 
     private final VideoRepo videoRepo;
     private final S3StorageService storageService;
+    private final CdnService cdnService;
 
     @Value("${app.base-url}")
     private String baseUrl;
@@ -72,7 +74,8 @@ public class VideoService {
         storageService.upload(key, videoFile.getInputStream(), videoFile.getContentType(), videoFile.getSize());
         saved.setStorageKey(key);
 
-        saved.setLink(baseUrl + "/api/video/stream/" + saved.getId());
+        String cdnUrl = cdnService.getSignedCdnUrl(key, Duration.ofHours(24));
+        saved.setLink(cdnUrl != null ? cdnUrl : baseUrl + "/api/video/stream/" + saved.getId());
 
         return videoRepo.save(saved);
     }
@@ -108,6 +111,9 @@ public class VideoService {
         video.setStorageKey(key);
         video.setContentType(videoFile.getContentType());
         video.setSize(videoFile.getSize());
+
+        String cdnUrl = cdnService.getSignedCdnUrl(key, Duration.ofHours(24));
+        video.setLink(cdnUrl != null ? cdnUrl : baseUrl + "/api/video/stream/" + id);
 
         return videoRepo.save(video);
     }

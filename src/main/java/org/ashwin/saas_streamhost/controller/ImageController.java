@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.net.URI;
 import java.time.Duration;
 
 @RestController
@@ -28,6 +29,7 @@ public class ImageController {
     private final RateLimitService rateLimitService;
     private final PlanService planService;
     private final UsageTrackingService usageTrackingService;
+    private final CdnService cdnService;
 
     @GetMapping("/images")
     public ResponseEntity<PagedResponse<ImageResponse>> getImages(
@@ -44,7 +46,7 @@ public class ImageController {
     }
 
     @GetMapping("/view/{id}")
-    public ResponseEntity<byte[]> viewImage(
+    public ResponseEntity<?> viewImage(
             @PathVariable Long id,
             @RequestParam(required = false) Integer w,
             @RequestParam(required = false) Integer h,
@@ -62,6 +64,21 @@ public class ImageController {
         params.setFit(fit);
 
         if (!params.hasTransform()) {
+            if (cdnService.isEnabled()) {
+                String url = cdnService.getSignedCdnUrl(image.getStorageKey(), Duration.ofHours(6));
+                if (url != null) {
+                    if (image.getUser() != null) {
+                        usageTrackingService.recordEvent(image.getUser(),
+                                UsageRecord.EventType.DOWNLOAD,
+                                UsageRecord.ResourceType.IMAGE,
+                                id, image.getSize());
+                    }
+                    return ResponseEntity.status(HttpStatus.FOUND)
+                            .location(URI.create(url))
+                            .build();
+                }
+            }
+
             byte[] data = imageService.getImageFile(id);
             String ct = image.getContentType() != null ? image.getContentType() : "image/jpeg";
 
@@ -86,8 +103,25 @@ public class ImageController {
         params.validate();
 
         Long userId = image.getUser() != null ? image.getUser().getId() : 0;
+        String cacheKey = cacheService.buildCacheKey(userId, id, params);
+
         var cached = cacheService.getCached(userId, id, params);
         if (cached.isPresent()) {
+            if (cdnService.isEnabled()) {
+                String cdnUrl = cdnService.getSignedCdnUrl(cacheKey, Duration.ofHours(6));
+                if (cdnUrl != null) {
+                    if (image.getUser() != null) {
+                        usageTrackingService.recordEvent(image.getUser(),
+                                UsageRecord.EventType.DOWNLOAD,
+                                UsageRecord.ResourceType.IMAGE,
+                                id, (long) cached.get().length);
+                    }
+                    return ResponseEntity.status(HttpStatus.FOUND)
+                            .location(URI.create(cdnUrl))
+                            .build();
+                }
+            }
+
             String outFormat = transformService.resolveOutputFormat(params.getFormat(), image.getContentType());
             String ct = transformService.toMimeType(outFormat);
 
@@ -119,6 +153,15 @@ public class ImageController {
                         id, (long) transformed.length);
             }
 
+            if (cdnService.isEnabled()) {
+                String cdnUrl = cdnService.getSignedCdnUrl(cacheKey, Duration.ofHours(6));
+                if (cdnUrl != null) {
+                    return ResponseEntity.status(HttpStatus.FOUND)
+                            .location(URI.create(cdnUrl))
+                            .build();
+                }
+            }
+
             return ResponseEntity.ok()
                     .header("Cache-Control", "public, max-age=31536000")
                     .header("Content-Type", ct)
@@ -147,9 +190,16 @@ public class ImageController {
             @PathVariable Long id,
             @RequestPart MultipartFile imageFile,
             @AuthenticationPrincipal User user) throws IOException {
+        Image old = imageService.getImage(id);
         planService.checkStorageQuota(user, imageFile.getSize());
         Image updated = imageService.updateImage(id, imageFile, user);
         cacheService.invalidate(user.getId(), id);
+
+        if (old.getStorageKey() != null) {
+            cdnService.invalidateCache(old.getStorageKey());
+        }
+        cdnService.invalidateCacheByPrefix("cache/" + user.getId() + "/images/" + id + "/");
+
         return ResponseEntity.ok(ImageResponse.from(updated));
     }
 
@@ -157,8 +207,15 @@ public class ImageController {
     public ResponseEntity<String> deleteImage(
             @PathVariable Long id,
             @AuthenticationPrincipal User user) {
+        Image image = imageService.getImage(id);
         imageService.deleteImage(id, user);
         cacheService.invalidate(user.getId(), id);
+
+        if (image.getStorageKey() != null) {
+            cdnService.invalidateCache(image.getStorageKey());
+        }
+        cdnService.invalidateCacheByPrefix("cache/" + user.getId() + "/images/" + id + "/");
+
         return ResponseEntity.ok("Deleted");
     }
 
@@ -167,6 +224,14 @@ public class ImageController {
             @PathVariable Long id,
             @AuthenticationPrincipal User user) {
         Image image = imageService.getImage(id);
+
+        if (cdnService.isEnabled()) {
+            String cdnUrl = cdnService.getSignedCdnUrl(image.getStorageKey(), Duration.ofHours(1));
+            if (cdnUrl != null) {
+                return ResponseEntity.ok(new PresignedUrlResponse(cdnUrl, 3600));
+            }
+        }
+
         String url = storageService.getPresignedUrl(image.getStorageKey(), Duration.ofHours(1));
         return ResponseEntity.ok(new PresignedUrlResponse(url, 3600));
     }

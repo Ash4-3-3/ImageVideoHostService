@@ -31,6 +31,7 @@ public class VideoController {
     private final PlanService planService;
     private final UsageTrackingService usageTrackingService;
     private final TranscodeService transcodeService;
+    private final CdnService cdnService;
 
     @PostMapping("/upload")
     public ResponseEntity<VideoResponse> uploadVideo(
@@ -65,8 +66,22 @@ public class VideoController {
     }
 
     @GetMapping("/stream/{id}")
-    public ResponseEntity<byte[]> streamVideo(@PathVariable Long id) {
+    public ResponseEntity<?> streamVideo(@PathVariable Long id) {
         Video video = videoService.getVideo(id);
+
+        if (cdnService.isEnabled()) {
+            String url = cdnService.getSignedCdnUrl(video.getStorageKey(), Duration.ofHours(6));
+            if (url != null) {
+                if (video.getUser() != null) {
+                    usageTrackingService.recordEvent(video.getUser(), UsageRecord.EventType.DOWNLOAD,
+                            UsageRecord.ResourceType.VIDEO, id, video.getSize());
+                }
+                return ResponseEntity.status(HttpStatus.FOUND)
+                        .location(URI.create(url))
+                        .build();
+            }
+        }
+
         byte[] data = videoService.getVideoFile(id);
         String contentType = video.getContentType() != null ? video.getContentType() : "video/mp4";
 
@@ -113,8 +128,14 @@ public class VideoController {
             @PathVariable Long id,
             @RequestParam("videoFile") MultipartFile videoFile,
             @AuthenticationPrincipal User user) throws IOException {
+        Video old = videoService.getVideo(id);
         planService.checkStorageQuota(user, videoFile.getSize());
         Video updated = videoService.replaceVideoFile(id, videoFile, user);
+
+        if (old.getStorageKey() != null) {
+            cdnService.invalidateCache(old.getStorageKey());
+        }
+
         return ResponseEntity.ok(VideoResponse.from(updated));
     }
 
@@ -128,9 +149,14 @@ public class VideoController {
         if (video.getHlsMasterKey() != null) {
             String hlsPrefix = video.getHlsMasterKey().replace("master.m3u8", "");
             storageService.deleteByPrefix(hlsPrefix);
+            cdnService.invalidateCacheByPrefix(hlsPrefix);
         }
         if (video.getThumbnailKey() != null) {
             storageService.delete(video.getThumbnailKey());
+            cdnService.invalidateCache(video.getThumbnailKey());
+        }
+        if (video.getStorageKey() != null) {
+            cdnService.invalidateCache(video.getStorageKey());
         }
 
         return ResponseEntity.ok("Deleted");
@@ -141,6 +167,14 @@ public class VideoController {
             @PathVariable Long id,
             @AuthenticationPrincipal User user) {
         Video video = videoService.getVideo(id);
+
+        if (cdnService.isEnabled()) {
+            String cdnUrl = cdnService.getSignedCdnUrl(video.getStorageKey(), Duration.ofHours(1));
+            if (cdnUrl != null) {
+                return ResponseEntity.ok(new PresignedUrlResponse(cdnUrl, 3600));
+            }
+        }
+
         String url = storageService.getPresignedUrl(video.getStorageKey(), Duration.ofHours(1));
         return ResponseEntity.ok(new PresignedUrlResponse(url, 3600));
     }
@@ -174,18 +208,35 @@ public class VideoController {
         if (video.getHlsMasterKey() == null) {
             return ResponseEntity.notFound().build();
         }
-        String url = storageService.getPresignedUrl(video.getHlsMasterKey(), Duration.ofHours(6));
+
+        String url;
+        if (cdnService.isEnabled()) {
+            url = cdnService.getSignedCdnUrl(video.getHlsMasterKey(), Duration.ofHours(6));
+        } else {
+            url = storageService.getPresignedUrl(video.getHlsMasterKey(), Duration.ofHours(6));
+        }
+
         return ResponseEntity.status(HttpStatus.FOUND)
                 .location(URI.create(url))
                 .build();
     }
 
     @GetMapping("/{id}/thumbnail")
-    public ResponseEntity<byte[]> getThumbnail(@PathVariable Long id) {
+    public ResponseEntity<?> getThumbnail(@PathVariable Long id) {
         Video video = videoService.getVideo(id);
         if (video.getThumbnailKey() == null) {
             return ResponseEntity.notFound().build();
         }
+
+        if (cdnService.isEnabled()) {
+            String cdnUrl = cdnService.getSignedCdnUrl(video.getThumbnailKey(), Duration.ofHours(6));
+            if (cdnUrl != null) {
+                return ResponseEntity.status(HttpStatus.FOUND)
+                        .location(URI.create(cdnUrl))
+                        .build();
+            }
+        }
+
         byte[] data = storageService.download(video.getThumbnailKey());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_TYPE, "image/jpeg")

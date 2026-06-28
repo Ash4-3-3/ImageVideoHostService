@@ -32,6 +32,7 @@ public class TranscodeService {
     private final FFmpegService ffmpegService;
     private final PlanService planService;
     private final UsageTrackingService usageTrackingService;
+    private final CdnService cdnService;
 
     @Value("${transcode.temp-dir:#{systemProperties['java.io.tmpdir'] + '/transcode'}}")
     private String tempDir;
@@ -148,8 +149,13 @@ public class TranscodeService {
 
             video.setHlsMasterKey(masterKey);
             video.setThumbnailKey(thumbKey);
-            video.setHlsPlaylistUrl(baseUrl + "/api/video/" + video.getId() + "/hls");
-            video.setThumbnailUrl(baseUrl + "/api/video/" + video.getId() + "/thumbnail");
+
+            String hlsCdn = cdnService.getSignedCdnUrl(masterKey, Duration.ofHours(24));
+            video.setHlsPlaylistUrl(hlsCdn != null ? hlsCdn : baseUrl + "/api/video/" + video.getId() + "/hls");
+
+            String thumbCdn = cdnService.getSignedCdnUrl(thumbKey, Duration.ofHours(24));
+            video.setThumbnailUrl(thumbCdn != null ? thumbCdn : baseUrl + "/api/video/" + video.getId() + "/thumbnail");
+
             video.setTranscodeStatus(TranscodeStatus.COMPLETED);
             if (video.getDuration() == null) {
                 video.setDuration((double) probeResult.durationSecs());

@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 
 import org.springframework.data.domain.Page;
@@ -22,6 +23,7 @@ public class ImageService {
 
     private final ImageRepo imageRepo;
     private final S3StorageService storageService;
+    private final CdnService cdnService;
 
     @Value("${app.base-url}")
     private String baseUrl;
@@ -56,7 +58,8 @@ public class ImageService {
         storageService.upload(key, imageFile.getInputStream(), imageFile.getContentType(), imageFile.getSize());
         saved.setStorageKey(key);
 
-        saved.setLink(baseUrl + "/api/image/view/" + saved.getId());
+        String cdnUrl = cdnService.getSignedCdnUrl(key, Duration.ofHours(24));
+        saved.setLink(cdnUrl != null ? cdnUrl : baseUrl + "/api/image/view/" + saved.getId());
 
         return imageRepo.save(saved);
     }
@@ -83,6 +86,9 @@ public class ImageService {
         image.setContentType(imageFile.getContentType());
         image.setSize(imageFile.getSize());
         image.setName(imageFile.getOriginalFilename());
+
+        String cdnUrl = cdnService.getSignedCdnUrl(key, Duration.ofHours(24));
+        image.setLink(cdnUrl != null ? cdnUrl : baseUrl + "/api/image/view/" + id);
 
         return imageRepo.save(image);
     }

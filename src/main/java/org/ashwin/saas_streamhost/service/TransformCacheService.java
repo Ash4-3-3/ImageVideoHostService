@@ -14,7 +14,7 @@ public class TransformCacheService {
     private final S3StorageService storageService;
 
     public Optional<byte[]> getCached(Long userId, Long imageId, ImageTransformParams params) {
-        String key = cacheKey(userId, imageId, params);
+        String key = buildCacheKey(userId, imageId, params);
         try {
             byte[] data = storageService.download(key);
             return Optional.of(data);
@@ -25,7 +25,7 @@ public class TransformCacheService {
 
     public void putCache(Long userId, Long imageId, ImageTransformParams params,
                          byte[] data, String contentType) {
-        String key = cacheKey(userId, imageId, params);
+        String key = buildCacheKey(userId, imageId, params);
         try {
             storageService.upload(key, new ByteArrayInputStream(data), contentType, data.length);
         } catch (Exception ignored) {
@@ -40,7 +40,7 @@ public class TransformCacheService {
         }
     }
 
-    private String cacheKey(Long userId, Long imageId, ImageTransformParams params) {
+    public String buildCacheKey(Long userId, Long imageId, ImageTransformParams params) {
         String format = params.getFormat() != null ? params.getFormat() : "orig";
         return "cache/" + userId + "/images/" + imageId + "/" + params.toCacheKey() + "." + format;
     }
