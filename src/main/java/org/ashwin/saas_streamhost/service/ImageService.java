@@ -22,7 +22,7 @@ import org.springframework.data.domain.Pageable;
 public class ImageService {
 
     private final ImageRepo imageRepo;
-    private final S3StorageService storageService;
+    private final StorageService storageService;
     private final CdnService cdnService;
 
     @Value("${app.base-url}")

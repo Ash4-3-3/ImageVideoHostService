@@ -93,7 +93,13 @@ public class FFmpegService {
 
             String[] parts = trimmed.split(",");
 
-            if (parts.length >= 4 && parts[parts.length - 1].equals("video")) {
+            if (parts.length >= 4 && "video".equals(parts[1])) {
+                videoCodec = parts[0];
+                try {
+                    width = Integer.parseInt(parts[2]);
+                    height = Integer.parseInt(parts[3]);
+                } catch (NumberFormatException ignored) {}
+            } else if (parts.length >= 4 && "video".equals(parts[parts.length - 1])) {
                 videoCodec = parts[0];
                 try {
                     width = Integer.parseInt(parts[1]);
@@ -101,7 +107,7 @@ public class FFmpegService {
                 } catch (NumberFormatException ignored) {}
             }
 
-            if (parts.length >= 2 && parts[parts.length - 1].equals("audio")) {
+            if (parts.length >= 2 && "audio".equals(parts[1])) {
                 audioCodec = parts[0];
             }
 

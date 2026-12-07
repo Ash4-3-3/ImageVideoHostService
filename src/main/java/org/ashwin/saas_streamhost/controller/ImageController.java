@@ -25,7 +25,7 @@ public class ImageController {
     private final ImageService imageService;
     private final ImageTransformService transformService;
     private final TransformCacheService cacheService;
-    private final S3StorageService storageService;
+    private final StorageService storageService;
     private final RateLimitService rateLimitService;
     private final PlanService planService;
     private final UsageTrackingService usageTrackingService;

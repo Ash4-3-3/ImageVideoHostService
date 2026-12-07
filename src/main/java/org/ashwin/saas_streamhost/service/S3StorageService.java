@@ -3,6 +3,7 @@ package org.ashwin.saas_streamhost.service;
 import lombok.RequiredArgsConstructor;
 import org.ashwin.saas_streamhost.exception.StorageException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -15,7 +16,8 @@ import java.time.Duration;
 
 @Service
 @RequiredArgsConstructor
-public class S3StorageService {
+@ConditionalOnProperty(name = "storage.type", havingValue = "s3")
+public class S3StorageService implements StorageService {
 
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
@@ -23,6 +25,7 @@ public class S3StorageService {
     @Value("${aws.s3.bucket-name}")
     private String bucketName;
 
+    @Override
     public String upload(String key, InputStream inputStream, String contentType, long size) {
         try {
             PutObjectRequest request = PutObjectRequest.builder()
@@ -39,6 +42,7 @@ public class S3StorageService {
         }
     }
 
+    @Override
     public byte[] download(String key) {
         try {
             GetObjectRequest request = GetObjectRequest.builder()
@@ -54,6 +58,7 @@ public class S3StorageService {
         }
     }
 
+    @Override
     public void delete(String key) {
         try {
             DeleteObjectRequest request = DeleteObjectRequest.builder()
@@ -67,6 +72,7 @@ public class S3StorageService {
         }
     }
 
+    @Override
     public String getPresignedUrl(String key, Duration expiry) {
         try {
             GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
@@ -83,6 +89,7 @@ public class S3StorageService {
         }
     }
 
+    @Override
     public void deleteByPrefix(String prefix) {
         try {
             ListObjectsV2Request listRequest = ListObjectsV2Request.builder()

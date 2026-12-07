@@ -26,7 +26,7 @@ import java.util.List;
 public class VideoController {
 
     private final VideoService videoService;
-    private final S3StorageService storageService;
+    private final StorageService storageService;
     private final RateLimitService rateLimitService;
     private final PlanService planService;
     private final UsageTrackingService usageTrackingService;
@@ -102,7 +102,7 @@ public class VideoController {
             @AuthenticationPrincipal User user,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        var result = videoService.searchVideosPaged(keyword, PageRequest.of(page, size));
+        var result = videoService.searchUserVideosPaged(user, keyword, PageRequest.of(page, size));
         return ResponseEntity.ok(PagedResponse.from(result, VideoResponse::from));
     }
 
@@ -209,16 +209,46 @@ public class VideoController {
             return ResponseEntity.notFound().build();
         }
 
-        String url;
         if (cdnService.isEnabled()) {
-            url = cdnService.getSignedCdnUrl(video.getHlsMasterKey(), Duration.ofHours(6));
-        } else {
-            url = storageService.getPresignedUrl(video.getHlsMasterKey(), Duration.ofHours(6));
+            String url = cdnService.getSignedCdnUrl(video.getHlsMasterKey(), Duration.ofHours(6));
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .location(URI.create(url))
+                    .build();
         }
 
         return ResponseEntity.status(HttpStatus.FOUND)
-                .location(URI.create(url))
+                .location(URI.create("/api/video/" + id + "/hls/master.m3u8"))
                 .build();
+    }
+
+    @GetMapping("/{id}/hls/{*subPath}")
+    public ResponseEntity<byte[]> getHlsAsset(
+            @PathVariable Long id,
+            @PathVariable String subPath) {
+        Video video = videoService.getVideo(id);
+        if (video.getHlsMasterKey() == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        String cleanPath = subPath.startsWith("/") ? subPath.substring(1) : subPath;
+        if (cleanPath.isBlank() || cleanPath.contains("..")) {
+            return ResponseEntity.badRequest().build();
+        }
+
+        String hlsPrefix = video.getHlsMasterKey().replace("master.m3u8", "");
+        byte[] data = storageService.download(hlsPrefix + cleanPath);
+
+        String contentType = "application/octet-stream";
+        if (cleanPath.endsWith(".m3u8")) {
+            contentType = "application/vnd.apple.mpegurl";
+        } else if (cleanPath.endsWith(".ts")) {
+            contentType = "video/MP2T";
+        }
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_TYPE, contentType)
+                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=3600")
+                .body(data);
     }
 
     @GetMapping("/{id}/thumbnail")

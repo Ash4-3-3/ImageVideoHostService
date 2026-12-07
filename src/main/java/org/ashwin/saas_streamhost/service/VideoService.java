@@ -22,7 +22,7 @@ import org.springframework.data.domain.Pageable;
 public class VideoService {
 
     private final VideoRepo videoRepo;
-    private final S3StorageService storageService;
+    private final StorageService storageService;
     private final CdnService cdnService;
 
     @Value("${app.base-url}")
@@ -57,6 +57,11 @@ public class VideoService {
     @Transactional(readOnly = true)
     public Page<Video> searchVideosPaged(String keyword, Pageable pageable) {
         return videoRepo.findByTitleContainingIgnoreCase(keyword, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Video> searchUserVideosPaged(User user, String keyword, Pageable pageable) {
+        return videoRepo.findByUserIdAndTitleContainingIgnoreCase(user.getId(), keyword, pageable);
     }
 
     @Transactional

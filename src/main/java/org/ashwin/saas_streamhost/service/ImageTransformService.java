@@ -53,19 +53,31 @@ public class ImageTransformService {
         return out.toByteArray();
     }
 
+    private static final boolean WEBP_WRITABLE = checkWebpWritable();
+
     public String resolveOutputFormat(String requestedFormat, String originalContentType) {
         if (requestedFormat != null) {
             return switch (requestedFormat.toLowerCase()) {
-                case "webp" -> "webp";
+                case "webp" -> WEBP_WRITABLE ? "webp" : "png";
                 case "png" -> "png";
                 default -> "jpeg";
             };
         }
         if (originalContentType != null) {
             if (originalContentType.contains("png")) return "png";
-            if (originalContentType.contains("webp")) return "webp";
+            if (originalContentType.contains("webp") && WEBP_WRITABLE) return "webp";
         }
         return "jpeg";
+    }
+
+    private static boolean checkWebpWritable() {
+        try {
+            BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            return ImageIO.write(probe, "webp", out) && out.size() > 0;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     public String toMimeType(String format) {

@@ -14,5 +14,5 @@ import java.util.List;
 public class TranscodeRequest {
 
     private List<String> renditions;
-    private boolean generateThumbnail = true;
+    private Boolean generateThumbnail = Boolean.TRUE;
 }

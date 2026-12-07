@@ -36,8 +36,7 @@ public class CollectionService {
     @Transactional
     public String addImageToCollection(Long collectionId, Long imageId, User user) {
         Collection collection = getOwnedCollection(collectionId, user);
-        Image image = imageRepo.findById(imageId)
-                     .orElseThrow(() -> new ResourceNotFoundException("Image", imageId));
+        Image image = getOwnedImage(imageId, user);
         image.setCollection(collection);
         imageRepo.save(image);
         return "added";
@@ -51,8 +50,7 @@ public class CollectionService {
 
     @Transactional
     public String removeImage(Long imageId, User user) {
-        Image image = imageRepo.findById(imageId)
-                .orElseThrow(() -> new ResourceNotFoundException("Image", imageId));
+        Image image = getOwnedImage(imageId, user);
         image.setCollection(null);
         imageRepo.save(image);
         return "Removed from collection";
@@ -61,8 +59,7 @@ public class CollectionService {
     @Transactional
     public String addVideoToCollection(Long collectionId, Long videoId, User user) {
         Collection collection = getOwnedCollection(collectionId, user);
-        Video video = videoRepo.findById(videoId)
-                     .orElseThrow(() -> new ResourceNotFoundException("Video", videoId));
+        Video video = getOwnedVideo(videoId, user);
         video.setCollection(collection);
         videoRepo.save(video);
         return "Video added to collection";
@@ -76,11 +73,28 @@ public class CollectionService {
 
     @Transactional
     public String removeVideo(Long videoId, User user) {
-        Video video = videoRepo.findById(videoId)
-                .orElseThrow(() -> new ResourceNotFoundException("Video", videoId));
+        Video video = getOwnedVideo(videoId, user);
         video.setCollection(null);
         videoRepo.save(video);
         return "Video removed from collection";
+    }
+
+    private Image getOwnedImage(Long imageId, User user) {
+        Image image = imageRepo.findById(imageId)
+                .orElseThrow(() -> new ResourceNotFoundException("Image", imageId));
+        if (!image.getUser().getId().equals(user.getId())) {
+            throw new ResourceNotFoundException("Image", imageId);
+        }
+        return image;
+    }
+
+    private Video getOwnedVideo(Long videoId, User user) {
+        Video video = videoRepo.findById(videoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Video", videoId));
+        if (!video.getUser().getId().equals(user.getId())) {
+            throw new ResourceNotFoundException("Video", videoId);
+        }
+        return video;
     }
 
     private Collection getOwnedCollection(Long collectionId, User user) {

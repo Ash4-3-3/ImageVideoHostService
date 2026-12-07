@@ -19,6 +19,8 @@ public interface VideoRepo extends JpaRepository<Video, Long> {
 
     Page<Video> findByTitleContainingIgnoreCase(String keyword, Pageable pageable);
 
+    Page<Video> findByUserIdAndTitleContainingIgnoreCase(Long userId, String keyword, Pageable pageable);
+
     List<Video> findByUserId(Long userId);
 
     Page<Video> findByUserId(Long userId, Pageable pageable);

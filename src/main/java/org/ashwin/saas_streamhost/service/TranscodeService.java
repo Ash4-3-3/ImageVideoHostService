@@ -28,9 +28,8 @@ public class TranscodeService {
 
     private final TranscodeJobRepo jobRepo;
     private final VideoRepo videoRepo;
-    private final S3StorageService storageService;
+    private final StorageService storageService;
     private final FFmpegService ffmpegService;
-    private final PlanService planService;
     private final UsageTrackingService usageTrackingService;
     private final CdnService cdnService;
 
@@ -151,7 +150,7 @@ public class TranscodeService {
             video.setThumbnailKey(thumbKey);
 
             String hlsCdn = cdnService.getSignedCdnUrl(masterKey, Duration.ofHours(24));
-            video.setHlsPlaylistUrl(hlsCdn != null ? hlsCdn : baseUrl + "/api/video/" + video.getId() + "/hls");
+            video.setHlsPlaylistUrl(hlsCdn != null ? hlsCdn : baseUrl + "/api/video/" + video.getId() + "/hls/master.m3u8");
 
             String thumbCdn = cdnService.getSignedCdnUrl(thumbKey, Duration.ofHours(24));
             video.setThumbnailUrl(thumbCdn != null ? thumbCdn : baseUrl + "/api/video/" + video.getId() + "/thumbnail");

@@ -11,7 +11,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class TransformCacheService {
 
-    private final S3StorageService storageService;
+    private final StorageService storageService;
 
     public Optional<byte[]> getCached(Long userId, Long imageId, ImageTransformParams params) {
         String key = buildCacheKey(userId, imageId, params);
