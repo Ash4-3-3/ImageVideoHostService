@@ -131,9 +131,7 @@ public class FFmpegService {
 
             List<String> cmd = new ArrayList<>(List.of(
                     ffmpegPath, "-y", "-i", input.toAbsolutePath().toString(),
-                    "-vf", "scale=" + r.width() + ":" + r.height() +
-                            ":force_original_aspect_ratio=decrease,pad=" +
-                            r.width() + ":" + r.height() + ":(ow-iw)/2:(oh-ih)/2",
+                    "-vf", scaleFilter(r),
                     "-c:v", "libx264", "-preset", "fast", "-crf", "23",
                     "-b:v", r.videoBitrateKbps() + "k",
                     "-maxrate", r.videoBitrateKbps() + "k",
@@ -150,6 +148,58 @@ public class FFmpegService {
         }
 
         generateMasterPlaylist(outputDir, renditions);
+    }
+
+    public void transcodeToDash(Path input, Path outputDir, List<Rendition> renditions, boolean hasAudio)
+            throws IOException, InterruptedException {
+        Files.createDirectories(outputDir);
+
+        List<String> cmd = new ArrayList<>(List.of(
+                ffmpegPath, "-y", "-i", input.toAbsolutePath().toString()
+        ));
+
+        for (int i = 0; i < renditions.size(); i++) {
+            Rendition r = renditions.get(i);
+            cmd.addAll(List.of(
+                    "-map", "0:v:0",
+                    "-filter:v:" + i, scaleFilter(r),
+                    "-c:v:" + i, "libx264",
+                    "-preset", "fast",
+                    "-crf", "23",
+                    "-b:v:" + i, r.videoBitrateKbps() + "k",
+                    "-maxrate:v:" + i, r.videoBitrateKbps() + "k",
+                    "-bufsize:v:" + i, (r.videoBitrateKbps() * 2) + "k"
+            ));
+        }
+
+        if (hasAudio) {
+            cmd.addAll(List.of(
+                    "-map", "0:a:0",
+                    "-c:a", "aac",
+                    "-b:a", "128k",
+                    "-ac", "2"
+            ));
+        }
+
+        cmd.addAll(List.of(
+                "-f", "dash",
+                "-dash_segment_type", "mp4",
+                "-use_template", "1",
+                "-use_timeline", "1",
+                "-seg_duration", String.valueOf(hlsSegmentDuration),
+                "-init_seg_name", "init-stream$RepresentationID$.$ext$",
+                "-media_seg_name", "chunk-stream$RepresentationID$-$Number%05d$.$ext$",
+                "-adaptation_sets", hasAudio ? "id=0,streams=v id=1,streams=a" : "id=0,streams=v",
+                outputDir.resolve("manifest.mpd").toAbsolutePath().toString()
+        ));
+
+        runProcess(cmd, "dash transcode");
+    }
+
+    private static String scaleFilter(Rendition r) {
+        return "scale=" + r.width() + ":" + r.height() +
+                ":force_original_aspect_ratio=decrease,pad=" +
+                r.width() + ":" + r.height() + ":(ow-iw)/2:(oh-ih)/2";
     }
 
     private void generateMasterPlaylist(Path outputDir, List<Rendition> renditions) throws IOException {
@@ -189,13 +239,14 @@ public class FFmpegService {
         pb.redirectErrorStream(true);
         Process process = pb.start();
 
+        String output;
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-            reader.lines().forEach(line -> {});
+            output = String.join("\n", reader.lines().toList());
         }
 
         int exitCode = process.waitFor();
         if (exitCode != 0) {
-            throw new IOException("FFmpeg " + taskName + " failed with exit code " + exitCode);
+            throw new IOException("FFmpeg " + taskName + " failed with exit code " + exitCode + ": " + output);
         }
     }
 }

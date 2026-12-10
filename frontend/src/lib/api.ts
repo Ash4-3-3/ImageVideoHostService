@@ -11,13 +11,27 @@ import {
   PagedResponse,
   PresignedUrlResponse,
   Plan,
+  OrganizationResponse,
+  OrganizationMemberResponse,
+  OrganizationInviteResponse,
+  MediaSettingsRequest,
+  EmbedVideoResponse,
+  SharedCollectionResponse,
+  OrgRole,
 } from '@/types';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 
 function getToken(): string | null {
-  if (typeof window === 'undefined') return null;
   return localStorage.getItem('token');
+}
+
+function getActiveOrgId(): string | null {
+  try {
+    return localStorage.getItem('activeOrgId');
+  } catch {
+    return null;
+  }
 }
 
 function extractErrorMessage(raw: string, fallback: string): string {
@@ -41,6 +55,11 @@ async function request<T>(
 
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const orgId = getActiveOrgId();
+  if (orgId && !headers['X-Organization-Id']) {
+    headers['X-Organization-Id'] = orgId;
   }
 
   // Don't set Content-Type for FormData (browser sets boundary)
@@ -105,17 +124,28 @@ export const api = {
     list: (page = 0, size = 20) =>
       request<PagedResponse<ImageResponse>>(`/api/image/images?page=${page}&size=${size}`),
 
+    search: (q: string, page = 0, size = 20) =>
+      request<PagedResponse<ImageResponse>>(`/api/image/search?q=${encodeURIComponent(q)}&page=${page}&size=${size}`),
+
     get: (id: number) =>
       request<ImageResponse>(`/api/image/${id}`),
 
-    viewUrl: (id: number, opts?: { w?: number; h?: number; format?: string }) => {
+    viewUrl: (id: number, opts?: { w?: number; h?: number; format?: string; fit?: string; quality?: number }) => {
       const params = new URLSearchParams();
       if (opts?.w) params.set('w', String(opts.w));
       if (opts?.h) params.set('h', String(opts.h));
       if (opts?.format) params.set('format', opts.format);
+      if (opts?.fit) params.set('fit', opts.fit);
+      if (opts?.quality !== undefined) params.set('quality', String(opts.quality));
       const qs = params.toString();
       return `${API_BASE}/api/image/view/${id}${qs ? '?' + qs : ''}`;
     },
+
+    updateSettings: (id: number, data: MediaSettingsRequest) =>
+      request<ImageResponse>(`/api/image/${id}/settings`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
 
     upload: (file: File, onProgress?: (pct: number) => void): Promise<ImageResponse> => {
       return new Promise((resolve, reject) => {
@@ -123,6 +153,8 @@ export const api = {
         xhr.open('POST', `${API_BASE}/api/image/upload`);
         const token = getToken();
         if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        const orgId = getActiveOrgId();
+        if (orgId) xhr.setRequestHeader('X-Organization-Id', orgId);
 
         if (onProgress) {
           xhr.upload.addEventListener('progress', (e) => {
@@ -175,6 +207,8 @@ export const api = {
         xhr.open('POST', `${API_BASE}/api/video/upload`);
         const token = getToken();
         if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        const orgId = getActiveOrgId();
+        if (orgId) xhr.setRequestHeader('X-Organization-Id', orgId);
 
         if (onProgress) {
           xhr.upload.addEventListener('progress', (e) => {
@@ -206,6 +240,12 @@ export const api = {
       return request<VideoResponse>(`/api/video/${id}/metadata?${params.toString()}`, { method: 'PUT' });
     },
 
+    updateSettings: (id: number, data: MediaSettingsRequest) =>
+      request<VideoResponse>(`/api/video/${id}/settings`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+
     delete: (id: number) =>
       request<string>(`/api/video/${id}`, { method: 'DELETE' }),
 
@@ -219,6 +259,8 @@ export const api = {
       request<TranscodeJobResponse>(`/api/video/${id}/transcode/status`),
 
     hlsUrl: (id: number) => `${API_BASE}/api/video/${id}/hls`,
+
+    dashUrl: (id: number) => `${API_BASE}/api/video/${id}/dash`,
 
     thumbnailUrl: (id: number) => `${API_BASE}/api/video/${id}/thumbnail`,
 
@@ -234,10 +276,13 @@ export const api = {
     list: () =>
       request<CollectionResponse[]>('/collection/all'),
 
-    create: (name: string) =>
+    get: (id: number) =>
+      request<CollectionResponse>(`/collection/${id}`),
+
+    create: (name: string, description?: string) =>
       request<CollectionResponse>('/collection/create', {
         method: 'POST',
-        body: JSON.stringify({ name }),
+        body: JSON.stringify(description ? { name, description } : { name }),
       }),
 
     getImages: (id: number) =>
@@ -257,6 +302,77 @@ export const api = {
 
     removeVideo: (collectionId: number, videoId: number) =>
       request<string>(`/collection/${collectionId}/videos/${videoId}`, { method: 'DELETE' }),
+
+    toggleShare: (id: number, isPublic: boolean) =>
+      request<CollectionResponse>(`/collection/${id}/share`, {
+        method: 'PUT',
+        body: JSON.stringify({ isPublic }),
+      }),
+  },
+
+  // ── Organizations ──
+  orgs: {
+    list: () =>
+      request<OrganizationResponse[]>('/api/orgs'),
+
+    create: (data: { name: string; slug?: string; allowedEmbedDomains?: string }) =>
+      request<OrganizationResponse>('/api/orgs', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    get: (id: number) =>
+      request<OrganizationResponse>(`/api/orgs/${id}`),
+
+    update: (id: number, data: { name?: string; allowedEmbedDomains?: string }) =>
+      request<OrganizationResponse>(`/api/orgs/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+
+    listMembers: (id: number) =>
+      request<OrganizationMemberResponse[]>(`/api/orgs/${id}/members`),
+
+    addMember: (id: number, email: string, role: OrgRole) =>
+      request<OrganizationMemberResponse>(`/api/orgs/${id}/members`, {
+        method: 'POST',
+        body: JSON.stringify({ email, role }),
+      }),
+
+    updateMemberRole: (id: number, memberId: number, role: OrgRole) =>
+      request<OrganizationMemberResponse>(`/api/orgs/${id}/members/${memberId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ role }),
+      }),
+
+    removeMember: (id: number, memberId: number) =>
+      request<Record<string, string>>(`/api/orgs/${id}/members/${memberId}`, { method: 'DELETE' }),
+
+    createInvite: (id: number, role: OrgRole) =>
+      request<OrganizationInviteResponse>(`/api/orgs/${id}/invites`, {
+        method: 'POST',
+        body: JSON.stringify({ role }),
+      }),
+
+    listInvites: (id: number) =>
+      request<OrganizationInviteResponse[]>(`/api/orgs/${id}/invites`),
+
+    getInvite: (token: string) =>
+      request<OrganizationInviteResponse>(`/api/orgs/invites/${token}`),
+
+    acceptInvite: (token: string) =>
+      request<OrganizationResponse>(`/api/orgs/invites/${token}/accept`, { method: 'POST' }),
+  },
+
+  // ── Embeds & Public Collections ──
+  embeds: {
+    getVideo: (id: number) =>
+      request<EmbedVideoResponse>(`/api/embed/video/${id}`),
+  },
+
+  publicCollections: {
+    get: (shareToken: string) =>
+      request<SharedCollectionResponse>(`/api/public/collections/${shareToken}`),
   },
 
   // ── Plans ──

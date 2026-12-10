@@ -33,16 +33,33 @@ public class Video {
 
     private Double duration;
 
+    private Integer width;
+
+    private Integer height;
+
+    private String videoCodec;
+
+    private String audioCodec;
+
+    private String availableRenditions;
+
+    @Column(length = 64)
+    private String checksumSha256;
+
     @Column(name = "storage_key")
     private String storageKey;
 
     private String hlsMasterKey;
+
+    private String dashManifestKey;
 
     private String thumbnailKey;
 
     private String thumbnailUrl;
 
     private String hlsPlaylistUrl;
+
+    private String dashManifestUrl;
 
     @Enumerated(EnumType.STRING)
     private TranscodeStatus transcodeStatus;
@@ -51,6 +68,16 @@ public class Video {
     @JoinColumn(name = "user_id")
     @JsonIgnoreProperties({"images", "videos", "collections", "apiKeys"})
     private User user;
+
+    @ManyToOne
+    @JoinColumn(name = "organization_id")
+    private Organization organization;
+
+    @Enumerated(EnumType.STRING)
+    private Visibility visibility = Visibility.UNLISTED;
+
+    @Column(columnDefinition = "TEXT")
+    private String allowedEmbedDomains;
 
     @ManyToOne
     @JoinColumn(name = "collection_id")

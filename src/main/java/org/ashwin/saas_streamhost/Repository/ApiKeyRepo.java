@@ -13,4 +13,6 @@ public interface ApiKeyRepo extends JpaRepository<ApiKey, Long> {
     Optional<ApiKey> findByKeyValueAndActiveTrue(String keyValue);
 
     List<ApiKey> findByUserId(Long userId);
+
+    long countByUserIdAndActiveTrue(Long userId);
 }

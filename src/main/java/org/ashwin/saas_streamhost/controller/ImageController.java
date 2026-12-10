@@ -3,6 +3,8 @@ package org.ashwin.saas_streamhost.controller;
 import lombok.RequiredArgsConstructor;
 import org.ashwin.saas_streamhost.dto.*;
 import org.ashwin.saas_streamhost.model.Image;
+import org.ashwin.saas_streamhost.model.OrgRole;
+import org.ashwin.saas_streamhost.model.Organization;
 import org.ashwin.saas_streamhost.model.UsageRecord;
 import org.ashwin.saas_streamhost.model.User;
 import org.ashwin.saas_streamhost.service.*;
@@ -30,24 +32,42 @@ public class ImageController {
     private final PlanService planService;
     private final UsageTrackingService usageTrackingService;
     private final CdnService cdnService;
+    private final OrganizationService organizationService;
 
     @GetMapping("/images")
     public ResponseEntity<PagedResponse<ImageResponse>> getImages(
             @AuthenticationPrincipal User user,
+            @RequestHeader(value = "X-Organization-Id", required = false) Long orgId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        var result = imageService.getAllImagesPaged(user, PageRequest.of(page, size));
+        var result = imageService.getAllImagesPaged(user, orgId, PageRequest.of(page, size));
+        return ResponseEntity.ok(PagedResponse.from(result, ImageResponse::from));
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<PagedResponse<ImageResponse>> searchImages(
+            @RequestParam("q") String keyword,
+            @RequestHeader(value = "X-Organization-Id", required = false) Long orgId,
+            @AuthenticationPrincipal User user,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        var result = imageService.searchImagesPaged(user, orgId, keyword, PageRequest.of(page, size));
         return ResponseEntity.ok(PagedResponse.from(result, ImageResponse::from));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ImageResponse> getImage(@PathVariable Long id) {
-        return ResponseEntity.ok(ImageResponse.from(imageService.getImage(id)));
+    public ResponseEntity<ImageResponse> getImage(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User viewer) {
+        Image image = imageService.getImage(id);
+        imageService.checkReadAccess(image, viewer);
+        return ResponseEntity.ok(ImageResponse.from(image));
     }
 
     @GetMapping("/view/{id}")
     public ResponseEntity<?> viewImage(
             @PathVariable Long id,
+            @AuthenticationPrincipal User viewer,
             @RequestParam(required = false) Integer w,
             @RequestParam(required = false) Integer h,
             @RequestParam(required = false) String format,
@@ -55,6 +75,10 @@ public class ImageController {
             @RequestParam(required = false, defaultValue = "contain") String fit) {
 
         Image image = imageService.getImage(id);
+        imageService.checkReadAccess(image, viewer);
+        User quotaOwner = organizationService.resolveQuotaOwner(image.getUser(), image.getOrganization());
+        String frameAncestors = organizationService.buildFrameAncestorsCsp(
+                image.getVisibility(), image.getAllowedEmbedDomains(), image.getOrganization());
 
         ImageTransformParams params = new ImageTransformParams();
         params.setWidth(w);
@@ -67,13 +91,14 @@ public class ImageController {
             if (cdnService.isEnabled()) {
                 String url = cdnService.getSignedCdnUrl(image.getStorageKey(), Duration.ofHours(6));
                 if (url != null) {
-                    if (image.getUser() != null) {
-                        usageTrackingService.recordEvent(image.getUser(),
+                    if (quotaOwner != null) {
+                        usageTrackingService.recordEvent(quotaOwner,
                                 UsageRecord.EventType.DOWNLOAD,
                                 UsageRecord.ResourceType.IMAGE,
                                 id, image.getSize());
                     }
                     return ResponseEntity.status(HttpStatus.FOUND)
+                            .header("Content-Security-Policy", frameAncestors)
                             .location(URI.create(url))
                             .build();
                 }
@@ -82,8 +107,8 @@ public class ImageController {
             byte[] data = imageService.getImageFile(id);
             String ct = image.getContentType() != null ? image.getContentType() : "image/jpeg";
 
-            if (image.getUser() != null) {
-                usageTrackingService.recordEvent(image.getUser(),
+            if (quotaOwner != null) {
+                usageTrackingService.recordEvent(quotaOwner,
                         UsageRecord.EventType.DOWNLOAD,
                         UsageRecord.ResourceType.IMAGE,
                         id, image.getSize());
@@ -91,13 +116,14 @@ public class ImageController {
 
             return ResponseEntity.ok()
                     .header("Cache-Control", "public, max-age=31536000")
+                    .header("Content-Security-Policy", frameAncestors)
                     .header("Content-Type", ct)
                     .body(data);
         }
 
-        if (image.getUser() != null) {
-            rateLimitService.checkTransformLimit(image.getUser());
-            planService.checkTransformQuota(image.getUser());
+        if (quotaOwner != null) {
+            rateLimitService.checkTransformLimit(quotaOwner);
+            planService.checkTransformQuota(quotaOwner);
         }
 
         params.validate();
@@ -110,13 +136,14 @@ public class ImageController {
             if (cdnService.isEnabled()) {
                 String cdnUrl = cdnService.getSignedCdnUrl(cacheKey, Duration.ofHours(6));
                 if (cdnUrl != null) {
-                    if (image.getUser() != null) {
-                        usageTrackingService.recordEvent(image.getUser(),
+                    if (quotaOwner != null) {
+                        usageTrackingService.recordEvent(quotaOwner,
                                 UsageRecord.EventType.DOWNLOAD,
                                 UsageRecord.ResourceType.IMAGE,
                                 id, (long) cached.get().length);
                     }
                     return ResponseEntity.status(HttpStatus.FOUND)
+                            .header("Content-Security-Policy", frameAncestors)
                             .location(URI.create(cdnUrl))
                             .build();
                 }
@@ -125,8 +152,8 @@ public class ImageController {
             String outFormat = transformService.resolveOutputFormat(params.getFormat(), image.getContentType());
             String ct = transformService.toMimeType(outFormat);
 
-            if (image.getUser() != null) {
-                usageTrackingService.recordEvent(image.getUser(),
+            if (quotaOwner != null) {
+                usageTrackingService.recordEvent(quotaOwner,
                         UsageRecord.EventType.DOWNLOAD,
                         UsageRecord.ResourceType.IMAGE,
                         id, (long) cached.get().length);
@@ -134,6 +161,7 @@ public class ImageController {
 
             return ResponseEntity.ok()
                     .header("Cache-Control", "public, max-age=31536000")
+                    .header("Content-Security-Policy", frameAncestors)
                     .header("Content-Type", ct)
                     .body(cached.get());
         }
@@ -146,8 +174,8 @@ public class ImageController {
 
             cacheService.putCache(userId, id, params, transformed, ct);
 
-            if (image.getUser() != null) {
-                usageTrackingService.recordEvent(image.getUser(),
+            if (quotaOwner != null) {
+                usageTrackingService.recordEvent(quotaOwner,
                         UsageRecord.EventType.TRANSFORM,
                         UsageRecord.ResourceType.IMAGE,
                         id, (long) transformed.length);
@@ -157,6 +185,7 @@ public class ImageController {
                 String cdnUrl = cdnService.getSignedCdnUrl(cacheKey, Duration.ofHours(6));
                 if (cdnUrl != null) {
                     return ResponseEntity.status(HttpStatus.FOUND)
+                            .header("Content-Security-Policy", frameAncestors)
                             .location(URI.create(cdnUrl))
                             .build();
                 }
@@ -164,6 +193,7 @@ public class ImageController {
 
             return ResponseEntity.ok()
                     .header("Cache-Control", "public, max-age=31536000")
+                    .header("Content-Security-Policy", frameAncestors)
                     .header("Content-Type", ct)
                     .body(transformed);
         } catch (IOException e) {
@@ -174,15 +204,26 @@ public class ImageController {
     @PostMapping("/upload")
     public ResponseEntity<ImageResponse> uploadImage(
             @RequestParam("imageFile") MultipartFile imageFile,
+            @RequestHeader(value = "X-Organization-Id", required = false) Long orgId,
             @AuthenticationPrincipal User user) throws IOException {
+        Organization org = organizationService.resolveWorkspace(user, orgId, OrgRole.EDITOR);
+        User quotaOwner = organizationService.resolveQuotaOwner(user, org);
         rateLimitService.checkUploadLimit(user);
-        planService.checkStorageQuota(user, imageFile.getSize());
-        Image uploaded = imageService.uploadImage(imageFile, user);
-        usageTrackingService.recordEvent(user,
+        planService.checkStorageQuota(quotaOwner, imageFile.getSize());
+        Image uploaded = imageService.uploadImage(imageFile, user, orgId);
+        usageTrackingService.recordEvent(quotaOwner,
                 UsageRecord.EventType.UPLOAD,
                 UsageRecord.ResourceType.IMAGE,
                 uploaded.getId(), uploaded.getSize());
         return new ResponseEntity<>(ImageResponse.from(uploaded), HttpStatus.CREATED);
+    }
+
+    @PutMapping("/{id}/settings")
+    public ResponseEntity<ImageResponse> updateSettings(
+            @PathVariable Long id,
+            @RequestBody MediaSettingsRequest request,
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(ImageResponse.from(imageService.updateImageSettings(id, request, user)));
     }
 
     @PutMapping("/update/{id}")
@@ -191,14 +232,16 @@ public class ImageController {
             @RequestPart MultipartFile imageFile,
             @AuthenticationPrincipal User user) throws IOException {
         Image old = imageService.getImage(id);
-        planService.checkStorageQuota(user, imageFile.getSize());
+        Long assetUserId = old.getUser() != null ? old.getUser().getId() : user.getId();
+        User quotaOwner = organizationService.resolveQuotaOwner(user, old.getOrganization());
+        planService.checkStorageQuota(quotaOwner, imageFile.getSize());
         Image updated = imageService.updateImage(id, imageFile, user);
-        cacheService.invalidate(user.getId(), id);
+        cacheService.invalidate(assetUserId, id);
 
         if (old.getStorageKey() != null) {
             cdnService.invalidateCache(old.getStorageKey());
         }
-        cdnService.invalidateCacheByPrefix("cache/" + user.getId() + "/images/" + id + "/");
+        cdnService.invalidateCacheByPrefix("cache/" + assetUserId + "/images/" + id + "/");
 
         return ResponseEntity.ok(ImageResponse.from(updated));
     }
@@ -208,13 +251,14 @@ public class ImageController {
             @PathVariable Long id,
             @AuthenticationPrincipal User user) {
         Image image = imageService.getImage(id);
+        Long assetUserId = image.getUser() != null ? image.getUser().getId() : user.getId();
         imageService.deleteImage(id, user);
-        cacheService.invalidate(user.getId(), id);
+        cacheService.invalidate(assetUserId, id);
 
         if (image.getStorageKey() != null) {
             cdnService.invalidateCache(image.getStorageKey());
         }
-        cdnService.invalidateCacheByPrefix("cache/" + user.getId() + "/images/" + id + "/");
+        cdnService.invalidateCacheByPrefix("cache/" + assetUserId + "/images/" + id + "/");
 
         return ResponseEntity.ok("Deleted");
     }
@@ -224,6 +268,7 @@ public class ImageController {
             @PathVariable Long id,
             @AuthenticationPrincipal User user) {
         Image image = imageService.getImage(id);
+        imageService.checkReadAccess(image, user);
 
         if (cdnService.isEnabled()) {
             String cdnUrl = cdnService.getSignedCdnUrl(image.getStorageKey(), Duration.ofHours(1));

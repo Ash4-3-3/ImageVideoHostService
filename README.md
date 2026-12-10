@@ -1,6 +1,6 @@
 # StreamHost
 
-Full-stack media hosting and HLS video streaming service built with Spring Boot 4 (Java 25), PostgreSQL, FFmpeg, and Next.js 16.
+Full-stack media hosting and HLS video streaming service built with Spring Boot 4 (Java 25), PostgreSQL, FFmpeg, and React 19 (Vite).
 
 ## Requirements
 
@@ -20,7 +20,7 @@ Backend defaults are configured in `src/main/resources/application.properties`:
 - `STORAGE_LOCAL_DIR` (default: `./storage`)
 - `AWS_S3_BUCKET`, `AWS_S3_REGION` (used when `STORAGE_TYPE=s3`)
 
-Frontend API base URL lives in `frontend/.env.local` (`NEXT_PUBLIC_API_URL=http://localhost:8080`).
+Frontend API base URL lives in `frontend/.env.local` (`VITE_API_URL=http://localhost:8080`).
 
 ## Running Locally
 

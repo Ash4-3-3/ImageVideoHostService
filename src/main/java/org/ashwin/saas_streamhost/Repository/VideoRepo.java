@@ -21,10 +21,18 @@ public interface VideoRepo extends JpaRepository<Video, Long> {
 
     Page<Video> findByUserIdAndTitleContainingIgnoreCase(Long userId, String keyword, Pageable pageable);
 
+    Page<Video> findByUserIdAndOrganizationIsNullAndTitleContainingIgnoreCase(Long userId, String keyword, Pageable pageable);
+
+    Page<Video> findByOrganizationIdAndTitleContainingIgnoreCase(Long organizationId, String keyword, Pageable pageable);
+
     List<Video> findByUserId(Long userId);
 
     Page<Video> findByUserId(Long userId, Pageable pageable);
 
-    @Query("SELECT COALESCE(SUM(v.size), 0) FROM Video v WHERE v.user.id = :userId")
+    Page<Video> findByUserIdAndOrganizationIsNull(Long userId, Pageable pageable);
+
+    Page<Video> findByOrganizationId(Long organizationId, Pageable pageable);
+
+    @Query("SELECT COALESCE(SUM(v.size), 0) FROM Video v WHERE v.user.id = :userId OR (v.organization IS NOT NULL AND v.organization.owner.id = :userId)")
     Long sumSizeByUserId(@Param("userId") Long userId);
 }

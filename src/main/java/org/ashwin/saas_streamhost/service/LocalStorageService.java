@@ -144,6 +144,8 @@ public class LocalStorageService implements StorageService {
         String name = target.getFileName().toString().toLowerCase();
         if (name.endsWith(".m3u8")) return "application/vnd.apple.mpegurl";
         if (name.endsWith(".ts")) return "video/MP2T";
+        if (name.endsWith(".mpd")) return "application/dash+xml";
+        if (name.endsWith(".m4s")) return "video/iso.segment";
         if (name.endsWith(".mp4")) return "video/mp4";
         if (name.endsWith(".webm")) return "video/webm";
         if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";

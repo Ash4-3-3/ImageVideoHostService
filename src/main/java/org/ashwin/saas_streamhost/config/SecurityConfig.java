@@ -31,6 +31,7 @@ public class SecurityConfig {
         http
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(csrf -> csrf.disable())
+            .headers(headers -> headers.frameOptions(frame -> frame.disable()))
             .sessionManagement(session -> session
                     .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
@@ -41,7 +42,12 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, "/api/video/stream/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/video/*/hls").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/video/*/hls/**").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/video/*/dash").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/video/*/dash/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/video/*/thumbnail").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/embed/**").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/public/**").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/orgs/invites/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/storage/objects").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/plans").permitAll()
                     .anyRequest().authenticated()

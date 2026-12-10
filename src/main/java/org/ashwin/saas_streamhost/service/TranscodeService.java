@@ -32,6 +32,7 @@ public class TranscodeService {
     private final FFmpegService ffmpegService;
     private final UsageTrackingService usageTrackingService;
     private final CdnService cdnService;
+    private final OrganizationService organizationService;
 
     @Value("${transcode.temp-dir:#{systemProperties['java.io.tmpdir'] + '/transcode'}}")
     private String tempDir;
@@ -44,19 +45,23 @@ public class TranscodeService {
         Video video = videoRepo.findById(videoId)
                 .orElseThrow(() -> new ResourceNotFoundException("Video", videoId));
 
-        if (!video.getUser().getId().equals(user.getId())) {
-            throw new ResourceNotFoundException("Video", videoId);
+        organizationService.checkAssetWriteAccess(video.getUser(), video.getOrganization(), user, OrgRole.EDITOR);
+
+        if (video.getTranscodeStatus() == TranscodeStatus.QUEUED
+                || video.getTranscodeStatus() == TranscodeStatus.PROCESSING) {
+            throw new IllegalArgumentException("A transcode job is already in progress for this video");
         }
 
-        PlanLimits limits = PlanLimits.forPlan(user.getPlan());
-        checkTranscodeQuota(user, limits);
+        User quotaOwner = organizationService.resolveQuotaOwner(user, video.getOrganization());
+        PlanLimits limits = PlanLimits.forPlan(quotaOwner.getPlan());
+        checkTranscodeQuota(quotaOwner, limits);
 
         List<FFmpegService.Rendition> renditions = FFmpegService.resolveRenditions(
                 request != null ? request.getRenditions() : null);
 
         TranscodeJob job = new TranscodeJob();
         job.setVideoId(videoId);
-        job.setUserId(user.getId());
+        job.setUserId(quotaOwner.getId());
         job.setStatus(TranscodeStatus.QUEUED);
         job.setRenditions(renditions.stream().map(FFmpegService.Rendition::name).toList());
 
@@ -104,7 +109,7 @@ public class TranscodeService {
             FFmpegService.ProbeResult probeResult = ffmpegService.probe(inputFile);
             job.setInputDurationSecs(probeResult.durationSecs());
 
-            User user = video.getUser();
+            User user = organizationService.resolveQuotaOwner(video.getUser(), video.getOrganization());
             PlanLimits limits = PlanLimits.forPlan(user.getPlan());
             if (probeResult.durationSecs() > limits.maxInputDurationSecs()) {
                 throw new IllegalArgumentException(
@@ -125,10 +130,20 @@ public class TranscodeService {
             ffmpegService.transcodeToHls(inputFile, hlsDir, applicableRenditions);
 
             String s3Prefix = "users/" + job.getUserId() + "/videos/" + job.getVideoId() + "/hls/";
-            uploadDirectory(hlsDir, s3Prefix);
+            replaceOutputDirectory(hlsDir, s3Prefix);
 
             String masterKey = s3Prefix + "master.m3u8";
             job.setHlsMasterKey(masterKey);
+
+            Path dashDir = workDir.resolve("dash");
+            boolean hasAudio = probeResult.audioCodec() != null && !"unknown".equals(probeResult.audioCodec());
+            ffmpegService.transcodeToDash(inputFile, dashDir, applicableRenditions, hasAudio);
+
+            String dashPrefix = "users/" + job.getUserId() + "/videos/" + job.getVideoId() + "/dash/";
+            replaceOutputDirectory(dashDir, dashPrefix);
+
+            String dashKey = dashPrefix + "manifest.mpd";
+            job.setDashManifestKey(dashKey);
             job.setRenditions(applicableRenditions.stream().map(FFmpegService.Rendition::name).toList());
 
             Path thumbPath = workDir.resolve("thumbnail.jpg");
@@ -147,10 +162,14 @@ public class TranscodeService {
             jobRepo.save(job);
 
             video.setHlsMasterKey(masterKey);
+            video.setDashManifestKey(dashKey);
             video.setThumbnailKey(thumbKey);
 
             String hlsCdn = cdnService.getSignedCdnUrl(masterKey, Duration.ofHours(24));
             video.setHlsPlaylistUrl(hlsCdn != null ? hlsCdn : baseUrl + "/api/video/" + video.getId() + "/hls/master.m3u8");
+
+            String dashCdn = cdnService.getSignedCdnUrl(dashKey, Duration.ofHours(24));
+            video.setDashManifestUrl(dashCdn != null ? dashCdn : baseUrl + "/api/video/" + video.getId() + "/dash/manifest.mpd");
 
             String thumbCdn = cdnService.getSignedCdnUrl(thumbKey, Duration.ofHours(24));
             video.setThumbnailUrl(thumbCdn != null ? thumbCdn : baseUrl + "/api/video/" + video.getId() + "/thumbnail");
@@ -159,6 +178,16 @@ public class TranscodeService {
             if (video.getDuration() == null) {
                 video.setDuration((double) probeResult.durationSecs());
             }
+            if (probeResult.width() > 0) {
+                video.setWidth(probeResult.width());
+            }
+            if (probeResult.height() > 0) {
+                video.setHeight(probeResult.height());
+            }
+            video.setVideoCodec(probeResult.videoCodec());
+            video.setAudioCodec(probeResult.audioCodec());
+            video.setAvailableRenditions(String.join(",",
+                    applicableRenditions.stream().map(FFmpegService.Rendition::name).toList()));
             videoRepo.save(video);
 
             usageTrackingService.recordEvent(user, UsageRecord.EventType.TRANSCODE,
@@ -199,6 +228,12 @@ public class TranscodeService {
         return jobRepo.findByUserIdOrderByCreatedAtDesc(user.getId(), pageable);
     }
 
+    private void replaceOutputDirectory(Path dir, String s3Prefix) throws IOException {
+        storageService.deleteByPrefix(s3Prefix);
+        uploadDirectory(dir, s3Prefix);
+        cdnService.invalidateCacheByPrefix(s3Prefix);
+    }
+
     private void uploadDirectory(Path dir, String s3Prefix) throws IOException {
         Files.walkFileTree(dir, new SimpleFileVisitor<>() {
             @Override
@@ -216,6 +251,9 @@ public class TranscodeService {
     private String guessContentType(String filename) {
         if (filename.endsWith(".m3u8")) return "application/vnd.apple.mpegurl";
         if (filename.endsWith(".ts")) return "video/MP2T";
+        if (filename.endsWith(".mpd")) return "application/dash+xml";
+        if (filename.endsWith(".m4s")) return "video/iso.segment";
+        if (filename.endsWith(".mp4")) return "video/mp4";
         if (filename.endsWith(".jpg") || filename.endsWith(".jpeg")) return "image/jpeg";
         return "application/octet-stream";
     }

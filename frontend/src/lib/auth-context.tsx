@@ -1,6 +1,4 @@
-'use client';
-
-import React, { createContext, useContext, useCallback, useSyncExternalStore } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import { api } from './api';
 import type { AuthRequest, Plan } from '@/types';
 
@@ -10,89 +8,39 @@ interface AuthUser {
   plan: Plan;
 }
 
-interface AuthSnapshot {
+interface AuthContextType {
   user: AuthUser | null;
   token: string | null;
-  isLoading: boolean;
-}
-
-interface AuthContextType extends AuthSnapshot {
   login: (data: AuthRequest) => Promise<void>;
   register: (data: AuthRequest) => Promise<void>;
   logout: () => void;
   updatePlan: (plan: Plan) => void;
 }
 
-const SERVER_SNAPSHOT: AuthSnapshot = { user: null, token: null, isLoading: true };
-const listeners = new Set<() => void>();
-let cachedRawUser: string | null | undefined;
-let cachedRawToken: string | null | undefined;
-let cachedSnapshot: AuthSnapshot = SERVER_SNAPSHOT;
-
-function emitAuthChange() {
-  listeners.forEach((listener) => listener());
-}
-
-function subscribeAuth(listener: () => void): () => void {
-  listeners.add(listener);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === 'user' || e.key === 'token' || e.key === null) {
-      emitAuthChange();
-    }
-  };
-  window.addEventListener('storage', onStorage);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener('storage', onStorage);
-  };
-}
-
-function getServerAuthSnapshot(): AuthSnapshot {
-  return SERVER_SNAPSHOT;
-}
-
-function getClientAuthSnapshot(): AuthSnapshot {
-  const rawUser = localStorage.getItem('user');
-  const rawToken = localStorage.getItem('token');
-
-  if (
-    cachedSnapshot !== SERVER_SNAPSHOT &&
-    rawUser === cachedRawUser &&
-    rawToken === cachedRawToken
-  ) {
-    return cachedSnapshot;
+function readStoredUser(): AuthUser | null {
+  const savedUser = localStorage.getItem('user');
+  if (!savedUser) return null;
+  try {
+    return JSON.parse(savedUser);
+  } catch {
+    localStorage.removeItem('user');
+    return null;
   }
-
-  let parsedUser: AuthUser | null = null;
-  if (rawUser) {
-    try {
-      parsedUser = JSON.parse(rawUser);
-    } catch {
-      localStorage.removeItem('user');
-    }
-  }
-
-  cachedRawUser = localStorage.getItem('user');
-  cachedRawToken = rawToken;
-  cachedSnapshot = { user: parsedUser, token: rawToken, isLoading: false };
-  return cachedSnapshot;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const { user, token, isLoading } = useSyncExternalStore(
-    subscribeAuth,
-    getClientAuthSnapshot,
-    getServerAuthSnapshot
-  );
+  const [user, setUser] = useState<AuthUser | null>(readStoredUser);
+  const [token, setToken] = useState<string | null>(() => localStorage.getItem('token'));
 
   const login = useCallback(async (data: AuthRequest) => {
     const res = await api.auth.login(data);
     const authUser: AuthUser = { email: res.email, name: res.name, plan: res.plan };
+    setToken(res.token);
+    setUser(authUser);
     localStorage.setItem('token', res.token);
     localStorage.setItem('user', JSON.stringify(authUser));
-    emitAuthChange();
   }, []);
 
   const register = useCallback(async (data: AuthRequest) => {
@@ -101,20 +49,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [login]);
 
   const logout = useCallback(() => {
+    setToken(null);
+    setUser(null);
     localStorage.removeItem('token');
     localStorage.removeItem('user');
-    emitAuthChange();
   }, []);
 
   const updatePlan = useCallback((plan: Plan) => {
-    const current = getClientAuthSnapshot().user;
-    if (!current) return;
-    localStorage.setItem('user', JSON.stringify({ ...current, plan }));
-    emitAuthChange();
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, plan };
+      localStorage.setItem('user', JSON.stringify(updated));
+      return updated;
+    });
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, login, register, logout, updatePlan }}>
+    <AuthContext.Provider value={{ user, token, login, register, logout, updatePlan }}>
       {children}
     </AuthContext.Provider>
   );

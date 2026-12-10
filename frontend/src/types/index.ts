@@ -13,6 +13,8 @@ export interface AuthResponse {
 }
 
 export type Plan = 'FREE' | 'PRO' | 'BUSINESS';
+export type Visibility = 'PRIVATE' | 'UNLISTED' | 'PUBLIC';
+export type OrgRole = 'OWNER' | 'ADMIN' | 'EDITOR' | 'VIEWER';
 
 export interface User {
   id: number;
@@ -40,7 +42,14 @@ export interface ImageResponse {
   link: string;
   contentType: string;
   size: number;
+  width: number | null;
+  height: number | null;
+  checksumSha256: string | null;
   collectionName: string | null;
+  visibility: Visibility;
+  allowedEmbedDomains: string | null;
+  organizationId: number | null;
+  organizationName: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -54,10 +63,21 @@ export interface VideoResponse {
   contentType: string;
   size: number;
   duration: number | null;
+  width: number | null;
+  height: number | null;
+  videoCodec: string | null;
+  audioCodec: string | null;
+  renditions: string[];
+  checksumSha256: string | null;
   collectionName: string | null;
   transcodeStatus: string | null;
   hlsPlaylistUrl: string | null;
+  dashManifestUrl: string | null;
   thumbnailUrl: string | null;
+  visibility: Visibility;
+  allowedEmbedDomains: string | null;
+  organizationId: number | null;
+  organizationName: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -66,10 +86,84 @@ export interface VideoResponse {
 export interface CollectionResponse {
   id: number;
   name: string;
-  description?: string | null;
+  description: string | null;
   imageCount: number;
   videoCount: number;
-  createdAt?: string;
+  shareToken: string | null;
+  isPublic: boolean;
+  organizationId: number | null;
+  organizationName: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+// ── Organizations ──
+export interface OrganizationResponse {
+  id: number;
+  name: string;
+  slug: string;
+  allowedEmbedDomains: string | null;
+  ownerEmail: string | null;
+  ownerPlan: Plan;
+  myRole: OrgRole;
+  memberCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OrganizationMemberResponse {
+  id: number;
+  userId: number;
+  name: string;
+  email: string;
+  role: OrgRole;
+  joinedAt: string;
+}
+
+export interface OrganizationInviteResponse {
+  id: number;
+  organizationId: number;
+  organizationName: string;
+  token: string;
+  role: OrgRole;
+  createdByEmail: string | null;
+  createdAt: string;
+  expiresAt: string;
+  acceptedByEmail: string | null;
+  acceptedAt: string | null;
+}
+
+export interface MediaSettingsRequest {
+  visibility?: Visibility;
+  allowedEmbedDomains?: string;
+}
+
+export interface EmbedVideoResponse {
+  id: number;
+  title: string;
+  description: string | null;
+  streamUrl: string;
+  hlsPlaylistUrl: string | null;
+  dashManifestUrl: string | null;
+  thumbnailUrl: string | null;
+  renditions: string[];
+  duration: number | null;
+  width: number | null;
+  height: number | null;
+  visibility: Visibility;
+  allowedEmbedDomains: string | null;
+  organizationName: string | null;
+}
+
+export interface SharedCollectionResponse {
+  id: number;
+  name: string;
+  description: string | null;
+  ownerName: string | null;
+  organizationName: string | null;
+  images: ImageResponse[];
+  videos: VideoResponse[];
+  createdAt: string | null;
 }
 
 // ── Transcode ──
@@ -82,6 +176,7 @@ export interface TranscodeJobResponse {
   processingTimeSecs: number | null;
   errorMessage: string | null;
   hlsPlaylistUrl: string | null;
+  dashManifestUrl: string | null;
   thumbnailUrl: string | null;
   createdAt: string;
   startedAt: string | null;

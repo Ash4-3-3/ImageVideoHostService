@@ -17,8 +17,16 @@ public interface ImageRepo extends JpaRepository<Image, Long> {
 
     Page<Image> findByUserId(Long userId, Pageable pageable);
 
+    Page<Image> findByUserIdAndOrganizationIsNull(Long userId, Pageable pageable);
+
+    Page<Image> findByOrganizationId(Long organizationId, Pageable pageable);
+
+    Page<Image> findByUserIdAndOrganizationIsNullAndNameContainingIgnoreCase(Long userId, String keyword, Pageable pageable);
+
+    Page<Image> findByOrganizationIdAndNameContainingIgnoreCase(Long organizationId, String keyword, Pageable pageable);
+
     List<Image> findByCollectionId(Long collectionId);
 
-    @Query("SELECT COALESCE(SUM(i.size), 0) FROM Image i WHERE i.user.id = :userId")
+    @Query("SELECT COALESCE(SUM(i.size), 0) FROM Image i WHERE i.user.id = :userId OR (i.organization IS NOT NULL AND i.organization.owner.id = :userId)")
     Long sumSizeByUserId(@Param("userId") Long userId);
 }

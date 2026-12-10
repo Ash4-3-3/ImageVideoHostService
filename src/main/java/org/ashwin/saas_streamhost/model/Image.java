@@ -28,6 +28,13 @@ public class Image {
 
     private Long size;
 
+    private Integer width;
+
+    private Integer height;
+
+    @Column(length = 64)
+    private String checksumSha256;
+
     @Column(name = "storage_key")
     private String storageKey;
 
@@ -35,6 +42,16 @@ public class Image {
     @JoinColumn(name = "user_id")
     @JsonIgnoreProperties({"images", "videos", "collections", "apiKeys"})
     private User user;
+
+    @ManyToOne
+    @JoinColumn(name = "organization_id")
+    private Organization organization;
+
+    @Enumerated(EnumType.STRING)
+    private Visibility visibility = Visibility.UNLISTED;
+
+    @Column(columnDefinition = "TEXT")
+    private String allowedEmbedDomains;
 
     @ManyToOne
     @JoinColumn(name = "collection_id")

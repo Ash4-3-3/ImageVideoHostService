@@ -5,8 +5,10 @@ import org.ashwin.saas_streamhost.Repository.ApiKeyRepo;
 import org.ashwin.saas_streamhost.Repository.UserRepo;
 import org.ashwin.saas_streamhost.dto.AuthRequest;
 import org.ashwin.saas_streamhost.dto.AuthResponse;
+import org.ashwin.saas_streamhost.exception.QuotaExceededException;
 import org.ashwin.saas_streamhost.exception.ResourceNotFoundException;
 import org.ashwin.saas_streamhost.model.ApiKey;
+import org.ashwin.saas_streamhost.model.PlanLimits;
 import org.ashwin.saas_streamhost.model.User;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -54,6 +56,12 @@ public class AuthService {
 
     @Transactional
     public ApiKey generateApiKey(User user, String keyName) {
+        PlanLimits limits = PlanLimits.forPlan(user.getPlan());
+        long activeCount = apiKeyRepo.countByUserIdAndActiveTrue(user.getId());
+        if (limits.maxApiKeys() > 0 && activeCount >= limits.maxApiKeys()) {
+            throw new QuotaExceededException("API keys", user.getPlan(), limits.maxApiKeys(), activeCount);
+        }
+
         ApiKey apiKey = new ApiKey();
         apiKey.setName(keyName);
         apiKey.setUser(user);

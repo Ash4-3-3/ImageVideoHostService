@@ -13,12 +13,13 @@ public record TranscodeJobResponse(
         Integer inputDurationSecs,
         Integer processingTimeSecs,
         String hlsPlaylistUrl,
+        String dashManifestUrl,
         String thumbnailUrl,
         String errorMessage,
         LocalDateTime createdAt,
         LocalDateTime completedAt
 ) {
-    public static TranscodeJobResponse from(TranscodeJob job, String hlsUrl, String thumbUrl) {
+    public static TranscodeJobResponse from(TranscodeJob job, String hlsUrl, String dashUrl, String thumbUrl) {
         return new TranscodeJobResponse(
                 job.getId(),
                 job.getVideoId(),
@@ -27,6 +28,7 @@ public record TranscodeJobResponse(
                 job.getInputDurationSecs(),
                 job.getProcessingTimeSecs(),
                 hlsUrl,
+                dashUrl,
                 thumbUrl,
                 job.getErrorMessage(),
                 job.getCreatedAt(),

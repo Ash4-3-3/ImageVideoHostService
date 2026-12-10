@@ -40,6 +40,8 @@ public class TranscodeJob {
 
     private String hlsMasterKey;
 
+    private String dashManifestKey;
+
     private String thumbnailKey;
 
     @ElementCollection(fetch = FetchType.EAGER)
