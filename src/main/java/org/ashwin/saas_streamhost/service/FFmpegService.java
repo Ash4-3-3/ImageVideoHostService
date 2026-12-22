@@ -234,6 +234,41 @@ public class FFmpegService {
         runProcess(cmd, "thumbnail extraction");
     }
 
+    public void transcodeVertical9x16(Path input, Path output, String mode)
+            throws IOException, InterruptedException {
+        Files.createDirectories(output.getParent());
+
+        ProbeResult probe = probe(input);
+        boolean hasAudio = probe.audioCodec() != null && !"unknown".equals(probe.audioCodec());
+        boolean cropMode = "crop".equalsIgnoreCase(mode);
+
+        String filterComplex = cropMode
+                ? "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1[v]"
+                : "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=20:5[bg];"
+                + "[0:v]scale=1080:1920:force_original_aspect_ratio=decrease[fg];"
+                + "[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[v]";
+
+        List<String> cmd = new ArrayList<>(List.of(
+                ffmpegPath, "-y",
+                "-i", input.toAbsolutePath().toString(),
+                "-filter_complex", filterComplex,
+                "-map", "[v]"
+        ));
+
+        if (hasAudio) {
+            cmd.addAll(List.of("-map", "0:a?", "-c:a", "aac", "-b:a", "128k", "-ac", "2"));
+        }
+
+        cmd.addAll(List.of(
+                "-c:v", "libx264", "-preset", "fast", "-crf", "22",
+                "-pix_fmt", "yuv420p",
+                "-movflags", "+faststart",
+                output.toAbsolutePath().toString()
+        ));
+
+        runProcess(cmd, "9:16 vertical transcode");
+    }
+
     private void runProcess(List<String> cmd, String taskName) throws IOException, InterruptedException {
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.redirectErrorStream(true);

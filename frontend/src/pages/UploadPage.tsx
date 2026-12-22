@@ -4,7 +4,9 @@ import { api } from '@/lib/api';
 import { useOrg } from '@/lib/org-context';
 import { useToast } from '@/lib/toast-context';
 import { formatBytes } from '@/lib/utils';
-import { Upload as UploadIcon, Image as ImageIcon, Video, X, Check, FileUp } from 'lucide-react';
+import PublishToSocialsModal from '@/components/social/PublishToSocialsModal';
+import type { MediaSelection } from '@/components/social/SocialPublishComposer';
+import { Upload as UploadIcon, Image as ImageIcon, Video, X, Check, FileUp, Share2 } from 'lucide-react';
 
 interface UploadItem {
   id: string;
@@ -25,6 +27,7 @@ function detectType(file: File): 'image' | 'video' {
 export default function UploadPage() {
   const [items, setItems] = useState<UploadItem[]>([]);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [socialMedia, setSocialMedia] = useState<MediaSelection | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const { activeOrg } = useOrg();
   const toast = useToast();
@@ -164,12 +167,25 @@ export default function UploadPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span className="badge badge-success"><Check size={12} /> Done</span>
                   {item.result && (
-                    <Link
-                      to={item.type === 'video' ? `/player/${item.result.id}` : '/images'}
-                      className="btn btn-ghost btn-sm"
-                    >
-                      View
-                    </Link>
+                    <>
+                      <Link
+                        to={item.type === 'video' ? `/player/${item.result.id}` : '/images'}
+                        className="btn btn-ghost btn-sm"
+                      >
+                        View
+                      </Link>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setSocialMedia({
+                          type: item.type === 'video' ? 'VIDEO' : 'IMAGE',
+                          id: item.result!.id,
+                          title: item.title,
+                        })}
+                      >
+                        <Share2 size={13} /> Publish
+                      </button>
+                    </>
                   )}
                 </div>
               )}
@@ -192,6 +208,11 @@ export default function UploadPage() {
           ))}
         </div>
       )}
+
+      <PublishToSocialsModal
+        media={socialMedia}
+        onClose={() => setSocialMedia(null)}
+      />
     </div>
   );
 }

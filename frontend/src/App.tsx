@@ -18,6 +18,7 @@ import InviteAcceptPage from '@/pages/InviteAcceptPage';
 import EmbedsPage from '@/pages/EmbedsPage';
 import EmbedPlayerPage from '@/pages/EmbedPlayerPage';
 import SharedCollectionPage from '@/pages/SharedCollectionPage';
+import SocialStudioPage from '@/pages/SocialStudioPage';
 
 function HomeRedirect() {
   const { user } = useAuth();
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="/player/:id" element={<PlayerPage />} />
         <Route path="/organizations" element={<OrganizationsPage />} />
         <Route path="/embeds" element={<EmbedsPage />} />
+        <Route path="/social" element={<SocialStudioPage />} />
         <Route path="/plans" element={<PlansPage />} />
         <Route path="/usage" element={<UsagePage />} />
         <Route path="/settings" element={<SettingsPage />} />

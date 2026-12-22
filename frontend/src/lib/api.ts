@@ -18,6 +18,12 @@ import {
   EmbedVideoResponse,
   SharedCollectionResponse,
   OrgRole,
+  SocialConfigResponse,
+  SocialAccountResponse,
+  SocialConnectResponse,
+  SocialPublishRequest,
+  SocialPostResponse,
+  SocialPlatform,
 } from '@/types';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8080';
@@ -396,5 +402,37 @@ export const api = {
       const qs = params.toString();
       return request<UsageSummary>(`/api/usage/summary${qs ? '?' + qs : ''}`);
     },
+  },
+
+  // ── Social Studio ──
+  social: {
+    config: () =>
+      request<SocialConfigResponse>('/api/social/config'),
+
+    accounts: () =>
+      request<SocialAccountResponse[]>('/api/social/accounts'),
+
+    connect: (platform: SocialPlatform, opts?: { sandbox?: boolean; handle?: string }) =>
+      request<SocialConnectResponse>(`/api/social/connect/${platform}`, {
+        method: 'POST',
+        body: JSON.stringify(opts || {}),
+      }),
+
+    disconnect: (id: number) =>
+      request<Record<string, string>>(`/api/social/accounts/${id}`, { method: 'DELETE' }),
+
+    publish: (data: SocialPublishRequest) =>
+      request<SocialPostResponse>('/api/social/publish', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    posts: (page = 0, size = 20) =>
+      request<PagedResponse<SocialPostResponse>>(`/api/social/posts?page=${page}&size=${size}`),
+
+    retryTarget: (postId: number, targetId: number) =>
+      request<SocialPostResponse>(`/api/social/posts/${postId}/targets/${targetId}/retry`, {
+        method: 'POST',
+      }),
   },
 };

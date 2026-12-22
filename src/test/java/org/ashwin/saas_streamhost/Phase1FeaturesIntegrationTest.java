@@ -4,6 +4,7 @@ import org.ashwin.saas_streamhost.Repository.*;
 import org.ashwin.saas_streamhost.model.OrgRole;
 import org.ashwin.saas_streamhost.model.Plan;
 import org.ashwin.saas_streamhost.model.TranscodeJob;
+import org.ashwin.saas_streamhost.model.User;
 import org.ashwin.saas_streamhost.model.Visibility;
 import org.ashwin.saas_streamhost.service.TranscodeWorker;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -376,6 +378,52 @@ class Phase1FeaturesIntegrationTest {
         mockMvc.perform(delete("/api/image/delete/" + imgPublicId).header("Authorization", "Bearer " + token));
         mockMvc.perform(delete("/api/image/delete/" + imgPrivateId).header("Authorization", "Bearer " + token));
         collectionRepo.findById(colId).ifPresent(collectionRepo::delete);
+    }
+
+    @Test
+    void testArgon2EncodingAndLegacyBcryptMigration() throws Exception {
+        String email = "argon2-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
+        String password = "strongPassword!123";
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", email,
+                                "password", password,
+                                "name", "Argon2 Tester"))))
+                .andExpect(status().isCreated());
+
+        try {
+            User registered = userRepo.findByEmail(email).orElseThrow();
+            assertThat(registered.getPassword()).startsWith("{argon2}$argon2id$");
+
+            // Simulate a legacy user whose password was stored with unprefixed BCrypt
+            registered.setPassword(new BCryptPasswordEncoder().encode(password));
+            userRepo.save(registered);
+
+            // Legacy BCrypt login still succeeds and upgrades hash to {argon2}
+            mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "email", email,
+                                    "password", password))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.token").isNotEmpty());
+
+            User upgraded = userRepo.findByEmail(email).orElseThrow();
+            assertThat(upgraded.getPassword()).startsWith("{argon2}$argon2id$");
+
+            // Subsequent login using the upgraded Argon2 hash also succeeds
+            mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "email", email,
+                                    "password", password))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.token").isNotEmpty());
+        } finally {
+            userRepo.findByEmail(email).ifPresent(userRepo::delete);
+        }
     }
 
     private void cleanupVideosByIds(long... ids) {

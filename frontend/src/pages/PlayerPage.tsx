@@ -5,14 +5,17 @@ import { useToast } from '@/lib/toast-context';
 import { formatBytes, formatDate, formatDuration } from '@/lib/utils';
 import HlsPlayer from '@/components/media/HlsPlayer';
 import ResourceMetadataPanel from '@/components/media/ResourceMetadataPanel';
+import PublishToSocialsModal from '@/components/social/PublishToSocialsModal';
+import type { MediaSelection } from '@/components/social/SocialPublishComposer';
 import type { VideoResponse, TranscodeJobResponse, CollectionResponse, Visibility } from '@/types';
-import { Calendar, HardDrive, Clock, Film, Loader, FolderPlus, RefreshCw, Shield, Code2, Copy } from 'lucide-react';
+import { Calendar, HardDrive, Clock, Film, Loader, FolderPlus, RefreshCw, Shield, Code2, Copy, Share2 } from 'lucide-react';
 
 export default function PlayerPage() {
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
   const [video, setVideo] = useState<VideoResponse | null>(null);
   const [job, setJob] = useState<TranscodeJobResponse | null>(null);
+  const [socialMedia, setSocialMedia] = useState<MediaSelection | null>(null);
   const [collections, setCollections] = useState<CollectionResponse[]>([]);
   const [selectedCollectionId, setSelectedCollectionId] = useState('');
   const [addingToCollection, setAddingToCollection] = useState(false);
@@ -189,32 +192,41 @@ export default function PlayerPage() {
             {video.description && <p className="player-description">{video.description}</p>}
           </div>
 
-          {video.transcodeStatus === 'PROCESSING' || video.transcodeStatus === 'QUEUED' ? (
-            <button type="button" className="btn btn-secondary" disabled>
-              <Loader size={16} className="spinner" />
-              Transcoding...
-            </button>
-          ) : (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
               type="button"
-              className={`btn ${video.transcodeStatus === 'COMPLETED' ? 'btn-secondary' : 'btn-primary'}`}
-              onClick={handleTranscode}
-              disabled={transcoding}
+              className="btn btn-secondary"
+              onClick={() => setSocialMedia({ type: 'VIDEO', id: video.id, title: video.title })}
             >
-              {transcoding ? (
-                <Loader size={16} className="spinner" />
-              ) : video.transcodeStatus === 'COMPLETED' ? (
-                <RefreshCw size={16} />
-              ) : (
-                <Film size={16} />
-              )}
-              {video.transcodeStatus === 'COMPLETED'
-                ? 'Re-transcode'
-                : video.transcodeStatus === 'FAILED'
-                  ? 'Retry Transcode'
-                  : 'Transcode (HLS + DASH)'}
+              <Share2 size={16} /> Publish to Socials
             </button>
-          )}
+            {video.transcodeStatus === 'PROCESSING' || video.transcodeStatus === 'QUEUED' ? (
+              <button type="button" className="btn btn-secondary" disabled>
+                <Loader size={16} className="spinner" />
+                Transcoding...
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={`btn ${video.transcodeStatus === 'COMPLETED' ? 'btn-secondary' : 'btn-primary'}`}
+                onClick={handleTranscode}
+                disabled={transcoding}
+              >
+                {transcoding ? (
+                  <Loader size={16} className="spinner" />
+                ) : video.transcodeStatus === 'COMPLETED' ? (
+                  <RefreshCw size={16} />
+                ) : (
+                  <Film size={16} />
+                )}
+                {video.transcodeStatus === 'COMPLETED'
+                  ? 'Re-transcode'
+                  : video.transcodeStatus === 'FAILED'
+                    ? 'Retry Transcode'
+                    : 'Transcode (HLS + DASH)'}
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="player-meta" style={{ marginTop: 16 }}>
@@ -362,6 +374,10 @@ export default function PlayerPage() {
           </div>
         )}
       </div>
+      <PublishToSocialsModal
+        media={socialMedia}
+        onClose={() => setSocialMedia(null)}
+      />
     </div>
   );
 }

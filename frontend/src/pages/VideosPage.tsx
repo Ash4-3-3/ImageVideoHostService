@@ -5,11 +5,14 @@ import { useToast } from '@/lib/toast-context';
 import { formatBytes, formatDate, formatDuration } from '@/lib/utils';
 import type { VideoResponse, PagedResponse } from '@/types';
 import MetadataModal from '@/components/media/MetadataModal';
-import { Video, Trash2, Search, Info } from 'lucide-react';
+import PublishToSocialsModal from '@/components/social/PublishToSocialsModal';
+import type { MediaSelection } from '@/components/social/SocialPublishComposer';
+import { Video, Trash2, Search, Info, Share2 } from 'lucide-react';
 
 export default function VideosPage() {
   const [data, setData] = useState<PagedResponse<VideoResponse> | null>(null);
   const [inspectVideo, setInspectVideo] = useState<VideoResponse | null>(null);
+  const [socialMedia, setSocialMedia] = useState<MediaSelection | null>(null);
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -123,6 +126,18 @@ export default function VideosPage() {
                   <button
                     type="button"
                     className="media-card-action-btn"
+                    title="Publish to Socials"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setSocialMedia({ type: 'VIDEO', id: vid.id, title: vid.title });
+                    }}
+                  >
+                    <Share2 />
+                  </button>
+                  <button
+                    type="button"
+                    className="media-card-action-btn"
                     title="View metadata"
                     onClick={(e) => {
                       e.preventDefault();
@@ -178,6 +193,11 @@ export default function VideosPage() {
         resourceType="video"
         resource={inspectVideo}
         onClose={() => setInspectVideo(null)}
+      />
+
+      <PublishToSocialsModal
+        media={socialMedia}
+        onClose={() => setSocialMedia(null)}
       />
     </div>
   );

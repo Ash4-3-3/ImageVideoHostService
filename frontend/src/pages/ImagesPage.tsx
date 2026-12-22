@@ -5,7 +5,9 @@ import { formatBytes, formatDate } from '@/lib/utils';
 import type { ImageResponse, PagedResponse, CollectionResponse } from '@/types';
 import MetadataModal from '@/components/media/MetadataModal';
 import ImageTransformModal from '@/components/media/ImageTransformModal';
-import { Image as ImageIcon, Trash2, ExternalLink, FolderPlus, Info, X, SlidersHorizontal, Search } from 'lucide-react';
+import PublishToSocialsModal from '@/components/social/PublishToSocialsModal';
+import type { MediaSelection } from '@/components/social/SocialPublishComposer';
+import { Image as ImageIcon, Trash2, ExternalLink, FolderPlus, Info, X, SlidersHorizontal, Search, Share2 } from 'lucide-react';
 
 export default function ImagesPage() {
   const [data, setData] = useState<PagedResponse<ImageResponse> | null>(null);
@@ -13,6 +15,7 @@ export default function ImagesPage() {
   const [assignImageId, setAssignImageId] = useState<number | null>(null);
   const [inspectImage, setInspectImage] = useState<ImageResponse | null>(null);
   const [transformImage, setTransformImage] = useState<ImageResponse | null>(null);
+  const [socialMedia, setSocialMedia] = useState<MediaSelection | null>(null);
   const [selectedCollectionId, setSelectedCollectionId] = useState('');
   const [assigning, setAssigning] = useState(false);
   const [page, setPage] = useState(0);
@@ -153,6 +156,17 @@ export default function ImagesPage() {
                     }}
                   >
                     <SlidersHorizontal />
+                  </button>
+                  <button
+                    type="button"
+                    className="media-card-action-btn"
+                    title="Publish to Socials"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSocialMedia({ type: 'IMAGE', id: img.id, title: img.name });
+                    }}
+                  >
+                    <Share2 />
                   </button>
                   <button
                     type="button"
@@ -302,6 +316,11 @@ export default function ImagesPage() {
               : prev
           );
         }}
+      />
+
+      <PublishToSocialsModal
+        media={socialMedia}
+        onClose={() => setSocialMedia(null)}
       />
     </div>
   );
